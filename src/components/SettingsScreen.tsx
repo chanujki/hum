@@ -32,6 +32,8 @@ import {
 import {
   checkAvailableModels,
   checkBackendHealth,
+  getActiveBackendBaseUrl,
+  isNativeAppContext,
   normalizeBackendUrl,
   searchWeatherCities,
   setConfiguredBackendUrl,
@@ -1536,7 +1538,11 @@ export function SettingsScreen({
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-white">Hosted backup server (APK)</p>
                     <p className="text-xs text-purple-200/75 truncate">
-                      {settings.backendServerUrl || "Built-in Cloud Server · Ready"}
+                      {settings.backendServerUrl ||
+                        getActiveBackendBaseUrl() ||
+                        (isNativeAppContext()
+                          ? "APK Mode · সার্ভার লিংক দিন"
+                          : "Built-in Cloud Server · Ready")}
                     </p>
                   </div>
                 </div>
@@ -1548,12 +1554,15 @@ export function SettingsScreen({
               </button>
               {openEditor === "backupServer" && (
                 <div className="px-4 pb-4 pt-3 bg-[#070518]/80 space-y-3">
+                  <p className="text-[11px] text-purple-200/75 leading-relaxed">
+                    ফোনের APK চালাতে অ্যাপটি Publish করে পাওয়া URL-টি এখানে বসিয়ে Save করুন (অথবা GitHub Variables-এ <span className="text-white font-semibold">API_BASE_URL</span> হিসেবে সেট করুন)।
+                  </p>
                   <input
                     id="humu-backend-url"
                     type="url"
                     value={serverDraftUrl}
                     onChange={(e) => setServerDraftUrl(e.target.value)}
-                    placeholder="ফাঁকা রাখলে বিল্ট-ইন সার্ভার চলবে (অথবা https://your-server.run.app)"
+                    placeholder="https://your-published-app.run.app"
                     className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#0d0924] border border-purple-400/35 text-xs sm:text-sm text-white placeholder:text-purple-200/45 focus:outline-none focus:border-violet-400"
                   />
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
