@@ -13,6 +13,7 @@ import { CameraScreen } from "./components/CameraScreen";
 import { ChatScreen } from "./components/ChatScreen";
 import { Header } from "./components/Header";
 import { HomeScreen } from "./components/HomeScreen";
+import { DEFAULT_HUMU_AVATAR_SRC } from "./components/HumuAvatar";
 import { JarvisScreen } from "./components/JarvisScreen";
 import { LiveVoiceCallOverlay } from "./components/LiveVoiceCallOverlay";
 import { MoreMenuScreen } from "./components/MoreMenuScreen";
@@ -28,13 +29,19 @@ import {
 import { NavigationDrawer } from "./components/NavigationDrawer";
 import { OfflineIndicator } from "./components/PWAInstallButton";
 import { SettingsScreen } from "./components/SettingsScreen";
+import { SmartNotesScreen } from "./components/SmartNotesScreen";
 import { VoiceScreen } from "./components/VoiceScreen";
 import { WallpaperBackdrop } from "./components/WallpaperBackdrop";
 import { useLiveTimeAndWeather } from "./hooks/useLiveTimeAndWeather";
 import { useLiveVoiceSession } from "./hooks/useLiveVoiceSession";
 import { useLocalStorage } from "./hooks/useLocalStorage";
 import { useSpeechAssistant } from "./hooks/useSpeechAssistant";
-import { fetchProactiveCheckIn, sendJarvisCommand } from "./services/api";
+import {
+  fetchProactiveCheckIn,
+  sendChatMessage,
+  sendJarvisCommand,
+  setConfiguredBackendUrl,
+} from "./services/api";
 import type {
   AlarmItem,
   AppScreen,
@@ -43,6 +50,7 @@ import type {
   HistoryEntry,
   LiveToolAction,
   NotificationItem,
+  SmartNoteItem,
   UserSettings,
 } from "./types/humu";
 
@@ -61,14 +69,23 @@ const DEFAULT_SETTINGS: UserSettings = {
   tempUnit: "C",
   voiceRate: 1,
   voicePitch: 1,
+  voiceVolume: 0.9,
   selectedVoiceName: "",
   humuVoiceId: "Sulafat",
+  personality: "friendly",
   autoSpeakReplies: true,
   jarvisConfirmSensitive: true,
   notificationReadAllowed: false,
+  backendServerUrl: "",
+  autoQuotaBackup: true,
   manualWeatherCity: null,
   aiResponseDepth: "balanced",
+  liveVoiceModel: "auto",
+  brainModel: "auto",
+  listenOnOpen: false,
+  wakeWordEnabled: false,
   keepScreenAwake: true,
+  personalMemory: "",
 };
 
 const APP_URLS: Record<string, { url?: string; screen?: AppScreen }> = {
@@ -91,6 +108,7 @@ const APP_URLS: Record<string, { url?: string; screen?: AppScreen }> = {
   history: { screen: "history" },
   jarvis: { screen: "jarvis" },
   phone_control: { screen: "phone_control" },
+  notes: { screen: "notes" },
 };
 
 function openExternalUrlSafe(url: string) {
@@ -134,6 +152,10 @@ export default function App() {
     "humu_ai_settings_v1",
     DEFAULT_SETTINGS
   );
+  setConfiguredBackendUrl(settings.backendServerUrl);
+  useEffect(() => {
+    setConfiguredBackendUrl(settings.backendServerUrl);
+  }, [settings.backendServerUrl]);
   const [chatMessages, setChatMessages] = useLocalStorage<ChatMessage[]>(
     "humu_ai_chat_v1",
     []
@@ -150,8 +172,13 @@ export default function App() {
     "humu_ai_alarms_v1",
     []
   );
+  const [notes, setNotes] = useLocalStorage<SmartNoteItem[]>(
+    "humu_ai_notes_v1",
+    []
+  );
 
   const [processingVoice, setProcessingVoice] = useState(false);
+  const [briefingLoading, setBriefingLoading] = useState(false);
   const [lastVoiceTranscript, setLastVoiceTranscript] = useState("");
   const [lastVoiceReply, setLastVoiceReply] = useState("");
   const [timerSecondsLeft, setTimerSecondsLeft] = useState<number | null>(null);
@@ -416,11 +443,28 @@ export default function App() {
     window.setTimeout(() => {
       if (!alwaysOnRef.current || userStoppedRef.current || liveVoice.isOpen) return;
       speech.startListening(
-        (nextText) => handleVoiceQueryRef.current(nextText),
+        (nextText) => {
+          const trimmed = nextText.trim();
+          if (settings.wakeWordEnabled) {
+            const lower = trimmed.toLowerCase();
+            const hasWakeWord =
+              lower.includes("hey humu") ||
+              lower.includes("humu") ||
+              lower.includes("humaira") ||
+              trimmed.includes("হেই হুমু") ||
+              trimmed.includes("হুমু") ||
+              trimmed.includes("হুমাইরা");
+            if (!hasWakeWord) {
+              resumeAlwaysOnListening();
+              return;
+            }
+          }
+          handleVoiceQueryRef.current(trimmed);
+        },
         { langOverride: settings.speechLang || "bn-BD" }
       );
     }, 280);
-  }, [liveVoice.isOpen, settings.speechLang, speech]);
+  }, [liveVoice.isOpen, settings.speechLang, settings.wakeWordEnabled, speech]);
 
   const handleVoiceQuery = useCallback(
     async (spokenText: string) => {
@@ -443,6 +487,9 @@ export default function App() {
         const res = await sendJarvisCommand({
           command: clean,
           userName: settings.userName,
+          personality: settings.personality,
+          brainModel: settings.brainModel,
+          personalMemory: settings.personalMemory,
           notificationPermissionGranted: settings.notificationReadAllowed,
           weatherSummary: weatherSummaryText,
           ownerFacebookUrl: settings.ownerFacebookUrl,
@@ -526,8 +573,12 @@ export default function App() {
       resumeAlwaysOnListening,
       setAlarms,
       setChatMessages,
+      settings.brainModel,
       settings.contacts,
       settings.notificationReadAllowed,
+      settings.ownerFacebookUrl,
+      settings.personalMemory,
+      settings.personality,
       settings.userName,
       speech,
       weatherSummaryText,
@@ -537,6 +588,57 @@ export default function App() {
   useEffect(() => {
     handleVoiceQueryRef.current = handleVoiceQuery;
   }, [handleVoiceQuery]);
+
+  // Listen when the app opens (auto-starts standard listener only if enabled & mic already granted)
+  const listenOnOpenTriedRef = useRef(false);
+  useEffect(() => {
+    if (!settings.listenOnOpen || listenOnOpenTriedRef.current) return;
+    listenOnOpenTriedRef.current = true;
+    const initOpenListen = async () => {
+      try {
+        if ("permissions" in navigator && navigator.permissions?.query) {
+          const micPerm = await navigator.permissions.query({
+            name: "microphone" as PermissionName,
+          });
+          if (micPerm.state !== "granted") return;
+        }
+        window.setTimeout(() => {
+          if (userStoppedRef.current || liveVoice.isOpen) return;
+          speech.startListening(
+            (nextText) => {
+              const trimmed = nextText.trim();
+              if (settings.wakeWordEnabled) {
+                const lower = trimmed.toLowerCase();
+                const hasWakeWord =
+                  lower.includes("hey humu") ||
+                  lower.includes("humu") ||
+                  lower.includes("humaira") ||
+                  trimmed.includes("হেই হুমু") ||
+                  trimmed.includes("হুমু") ||
+                  trimmed.includes("হুমাইরা");
+                if (!hasWakeWord) {
+                  resumeAlwaysOnListening();
+                  return;
+                }
+              }
+              handleVoiceQueryRef.current(trimmed);
+            },
+            { langOverride: settings.speechLang || "bn-BD" }
+          );
+        }, 500);
+      } catch {
+        // Ignore auto-listen blocks gracefully
+      }
+    };
+    initOpenListen();
+  }, [
+    liveVoice.isOpen,
+    resumeAlwaysOnListening,
+    settings.listenOnOpen,
+    settings.speechLang,
+    settings.wakeWordEnabled,
+    speech,
+  ]);
 
   // Proactive 24/7 Check-In Loop ("খোঁজখবর নিবে")
   const triggerCheckIn = useCallback(
@@ -570,6 +672,78 @@ export default function App() {
     }, ms);
     return () => window.clearInterval(id);
   }, [settings.alwaysOnMode, settings.proactiveCheckInMinutes, triggerCheckIn]);
+
+  const handleDailyBriefing = useCallback(async () => {
+    if (briefingLoading) return;
+    speech.unlockPlaybackAudio();
+    setBriefingLoading(true);
+    try {
+      const activeAlarms = alarms.filter((a) => a.enabled);
+      const pendingNotes = notes.filter((n) => !n.done);
+      const alarmText =
+        activeAlarms.length > 0
+          ? activeAlarms.map((a) => `${a.time24} (${a.label})`).join(", ")
+          : "কোনো চালু অ্যালার্ম নেই";
+      const notesText =
+        pendingNotes.length > 0
+          ? pendingNotes
+              .slice(0, 5)
+              .map((n) => n.title)
+              .join(", ")
+          : "কোনো বাকি নোট বা কাজ নেই";
+
+      const res = await sendChatMessage({
+        message: `আজকের সংক্ষিপ্ত ও আন্তরিক দৈনন্দিন স্মার্ট ব্রিফিং দাও।
+সময়: ${formattedTime} | তারিখ: ${formattedDate}
+আবহাওয়া: ${weatherSummaryText || "লোড হচ্ছে"}
+অ্যালার্ম: ${alarmText}
+বাকি কাজ/নোট (${pendingNotes.length}টি): ${notesText}
+
+একটি সুন্দর শুভেচ্ছা, আবহাওয়া-কেন্দ্রিক উপদেশ, ও আজকের কাজের ছোট্ট অনুপ্রেরণা ৩-৪ লাইনে গুছিয়ে বলো।`,
+        userName: settings.userName,
+        language: settings.language,
+        personality: settings.personality,
+        aiResponseDepth: "fast",
+        brainModel: settings.brainModel,
+        personalMemory: settings.personalMemory,
+        voiceMode: true,
+      });
+
+      setCheckInBanner(res.reply);
+      setLastVoiceReply(res.reply);
+      addHistory({
+        id: `${Date.now()}-briefing`,
+        category: "voice",
+        prompt: "আজকের স্মার্ট ব্রিফিং",
+        response: res.reply,
+        timestamp: new Date().toISOString(),
+      });
+      const langHint = /[\u0980-\u09FF]/.test(res.reply) ? "bn" : "en";
+      speech.speak(res.reply, langHint);
+    } catch (err) {
+      setCheckInBanner(
+        err instanceof Error
+          ? err.message
+          : "আজকের ব্রিফিং তৈরি করতে সমস্যা হয়েছে।"
+      );
+    } finally {
+      setBriefingLoading(false);
+    }
+  }, [
+    addHistory,
+    alarms,
+    briefingLoading,
+    formattedDate,
+    formattedTime,
+    notes,
+    settings.brainModel,
+    settings.language,
+    settings.personalMemory,
+    settings.personality,
+    settings.userName,
+    speech,
+    weatherSummaryText,
+  ]);
 
   const handleChangeSpeechLang = useCallback(
     (lang: "bn-BD" | "en-US") => {
@@ -675,6 +849,11 @@ export default function App() {
     }, 90);
   }, [liveVoice, speech]);
 
+  const logoAvatarSrc =
+    settings.avatarId === "custom" && settings.customAvatarDataUrl
+      ? settings.customAvatarDataUrl
+      : DEFAULT_HUMU_AVATAR_SRC;
+
   return (
     <div className="min-h-[100dvh] relative text-slate-100 flex flex-col overflow-x-clip">
       <WallpaperBackdrop
@@ -687,8 +866,10 @@ export default function App() {
       <div className="relative z-10 flex flex-col min-h-[100dvh]">
         <Header
           currentScreen={screen}
+          avatarSrc={logoAvatarSrc}
           onOpenMenu={() => setDrawerOpen(true)}
           onOpenSettings={() => handleNavigate("settings")}
+          onOpenMore={() => handleNavigate("more")}
           onGoHome={() => handleNavigate("home")}
         />
 
@@ -803,6 +984,9 @@ export default function App() {
               onAvatarTap={() => launchRealTimeLiveVoice()}
               onQuickAsk={handleHomeQuickAsk}
               onOpenPermissions={openPermissionsHub}
+              pendingNotesCount={notes.filter((n) => !n.done).length}
+              onDailyBriefing={handleDailyBriefing}
+              briefingLoading={briefingLoading}
             />
           )}
 
@@ -969,6 +1153,15 @@ export default function App() {
             />
           )}
 
+          {screen === "notes" && (
+            <SmartNotesScreen
+              notes={notes}
+              setNotes={setNotes}
+              settings={settings}
+              onSpeak={(txt) => speech.speak(txt)}
+            />
+          )}
+
           {screen === "help" && <HelpScreen />}
 
           {screen === "about" && <AboutScreen />}
@@ -977,6 +1170,7 @@ export default function App() {
         <BottomNavBar
           currentScreen={screen}
           assistantState={assistantState}
+          avatarSrc={logoAvatarSrc}
           onNavigate={handleNavigate}
           onOrbTap={handleCentralOrbTap}
         />

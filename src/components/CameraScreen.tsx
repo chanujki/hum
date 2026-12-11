@@ -158,7 +158,10 @@ export function CameraScreen({
         imageMimeType: "image/jpeg",
         userName: settings.userName,
         language: settings.language,
+        personality: settings.personality,
         aiResponseDepth: settings.aiResponseDepth,
+        brainModel: settings.brainModel,
+        personalMemory: settings.personalMemory,
       });
       setAnalysis(res.reply);
       onAddHistory({

@@ -244,12 +244,160 @@ function extractGeminiError(err: unknown): { status: number; message: string } {
   return { status: 500, message: msg || "Failed to process AI request." };
 }
 
+function isQuotaOrBusyError(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err)).toUpperCase();
+  return (
+    msg.includes("429") ||
+    msg.includes("RESOURCE_EXHAUSTED") ||
+    msg.includes("QUOTA") ||
+    msg.includes("503") ||
+    msg.includes("OVERLOADED") ||
+    msg.includes("UNAVAILABLE")
+  );
+}
+
+function getPersonalityRule(personality?: string): string {
+  switch (personality) {
+    case "sweet":
+      return "Personality style (Sweet & Caring): Be extra gentle, affectionate, emotionally attentive, and reassuring—like a deeply caring sister or close friend checking in warmly.";
+    case "playful":
+      return "Personality style (Playful): Be cheerful, witty, lighthearted, and teasingly fun while remaining helpful and respectful.";
+    case "professional":
+      return "Personality style (Professional): Be crisp, composed, structured, polite, and focus tightly on clear, accurate solutions.";
+    default:
+      return "Personality style (Friendly): Be warm, approachable, conversational, energetic, and naturally supportive.";
+  }
+}
+
+async function generateWithQuotaFallback(
+  ai: GoogleGenAI,
+  params: {
+    contents: unknown;
+    config?: Record<string, unknown>;
+    primaryModel?: string;
+    backupModel?: string;
+  }
+) {
+  const primaryModel = params.primaryModel || "gemini-4-hydrogen";
+  const backupModel = params.backupModel || "gemini-3.5-flash-lite";
+  try {
+    return await ai.models.generateContent({
+      model: primaryModel,
+      contents: params.contents as Parameters<typeof ai.models.generateContent>[0]["contents"],
+      config: params.config as Parameters<typeof ai.models.generateContent>[0]["config"],
+    });
+  } catch (err) {
+    if (!isQuotaOrBusyError(err) || primaryModel === backupModel) {
+      throw err;
+    }
+    const fallbackConfig = params.config ? { ...params.config } : undefined;
+    if (fallbackConfig && "thinkingConfig" in fallbackConfig) {
+      delete fallbackConfig.thinkingConfig;
+    }
+    return await ai.models.generateContent({
+      model: backupModel,
+      contents: params.contents as Parameters<typeof ai.models.generateContent>[0]["contents"],
+      config: fallbackConfig as Parameters<typeof ai.models.generateContent>[0]["config"],
+    });
+  }
+}
+
 async function createServer() {
   const app = express();
   app.use(express.json({ limit: "15mb" }));
 
+  // Allow packaged APK / WebView / Capacitor frontends to reach hosted /api/* routes
+  app.use("/api", (_req: Request, res: Response, next) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+    if (_req.method === "OPTIONS") {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
+
   app.get("/api/health", (_req: Request, res: Response) => {
     res.json({ ok: true, service: "humu-ai", timestamp: new Date().toISOString() });
+  });
+
+  app.get("/api/models/check", async (_req: Request, res: Response) => {
+    try {
+      const ai = getAiClient();
+      const ttsAi = getTtsAiClient();
+
+      let brainStatus: "ready" | "fallback" | "error" = "error";
+      let brainId = "gemini-4-hydrogen";
+      let brainDetail = "মডেল পরীক্ষা করা যায়নি।";
+
+      try {
+        await ai.models.generateContent({
+          model: "gemini-4-hydrogen",
+          contents: "Reply with OK.",
+          config: { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } },
+        });
+        brainStatus = "ready";
+        brainDetail = "Primary Gemini 4 Hydrogen সক্রিয় ও প্রস্তুত আছে।";
+      } catch (primaryErr) {
+        if (isQuotaOrBusyError(primaryErr)) {
+          try {
+            await ai.models.generateContent({
+              model: "gemini-3.5-flash-lite",
+              contents: "Reply with OK.",
+            });
+            brainStatus = "fallback";
+            brainId = "gemini-3.5-flash-lite";
+            brainDetail = "প্রাইমারি মডেলে চাপ থাকায় ব্যাকআপ Flash Lite সচল আছে।";
+          } catch (backupErr) {
+            brainDetail = backupErr instanceof Error ? backupErr.message : "ব্যাকআপ মডেল ব্যর্থ হয়েছে।";
+          }
+        } else {
+          brainDetail = primaryErr instanceof Error ? primaryErr.message : "সংযোগ ত্রুটি।";
+        }
+      }
+
+      let ttsStatus: "ready" | "error" = "error";
+      let ttsDetail = "ন্যাচারাল ভয়েস পরীক্ষা করা যায়নি।";
+      try {
+        await ttsAi.models.generateContent({
+          model: "gemini-3.8-flash-tts",
+          contents: "হ্যালো",
+          config: {
+            responseModalities: [Modality.AUDIO],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName: "Sulafat" },
+              },
+            },
+          },
+        });
+        ttsStatus = "ready";
+        ttsDetail = "ন্যাচারাল মেয়ের কণ্ঠ (Sulafat / Flash TTS) সম্পূর্ণ প্রস্তুত।";
+      } catch (ttsErr) {
+        ttsDetail = ttsErr instanceof Error ? ttsErr.message : "TTS ভয়েস ব্যর্থ হয়েছে।";
+      }
+
+      res.json({
+        ok: brainStatus !== "error",
+        brainModel: { id: brainId, status: brainStatus, detail: brainDetail },
+        liveVoiceModel: {
+          id: "gemini-4-live",
+          status: process.env.GEMINI_API_KEY ? "ready" : "error",
+          detail: process.env.GEMINI_API_KEY
+            ? "রিয়েল-টাইম লাইভ ভয়েস স্ট্রিমিং প্রস্তুত।"
+            : "সার্ভার কী পাওয়া যায়নি।",
+        },
+        naturalTtsModel: {
+          id: "gemini-3.8-flash-tts",
+          status: ttsStatus,
+          detail: ttsDetail,
+        },
+      });
+    } catch (err) {
+      const { status, message } = extractGeminiError(err);
+      res.status(status).json({ error: message });
+    }
   });
 
   // Real Weather API via Open-Meteo + IP / Reverse Geolocation
@@ -417,8 +565,11 @@ async function createServer() {
         imageMimeType,
         history,
         userName,
+        personalMemory,
         language,
+        personality,
         aiResponseDepth,
+        brainModel,
         useSearch,
         voiceMode,
       } = req.body as {
@@ -427,8 +578,11 @@ async function createServer() {
         imageMimeType?: string;
         history?: Array<{ role: "user" | "assistant"; text: string }>;
         userName?: string;
+        personalMemory?: string;
         language?: "auto" | "en" | "bn";
+        personality?: string;
         aiResponseDepth?: "fast" | "balanced" | "deep";
+        brainModel?: "auto" | "lite";
         useSearch?: boolean;
         voiceMode?: boolean;
       };
@@ -456,9 +610,14 @@ async function createServer() {
         ? `${HUMAN_FEMALE_DELIVERY_RULE} Answer in 1 to 3 natural spoken sentences unless the user explicitly asks for long details.`
         : `${HUMAN_FEMALE_DELIVERY_RULE} ${depthRule} Be warm, natural, and genuinely helpful.`;
 
+      const personalityRule = getPersonalityRule(personality);
+      const memoryRule = personalMemory?.trim()
+        ? `User personal memory / saved preferences to remember: ${personalMemory.trim()}.`
+        : "";
+
       const systemInstruction = `You are Humaira (affectionately called Humu), a warm, intelligent, natural young woman acting as a personal companion for ${
         userName || "the user"
-      }. ${CREATOR_IDENTITY_INSTRUCTION} ${humanVoiceInstruction} ${langInstruction}`;
+      }. ${CREATOR_IDENTITY_INSTRUCTION} ${personalityRule} ${memoryRule} ${humanVoiceInstruction} ${langInstruction}`;
 
       const contents: Array<{
         role: "user" | "model";
@@ -502,10 +661,11 @@ async function createServer() {
         config.tools = [{ googleSearch: {} }];
       }
 
-      const response = await ai.models.generateContent({
-        model: "gemini-4-hydrogen",
+      const response = await generateWithQuotaFallback(ai, {
         contents,
         config,
+        primaryModel:
+          brainModel === "lite" ? "gemini-3.5-flash-lite" : "gemini-4-hydrogen",
       });
 
       const groundingChunks =
@@ -531,6 +691,9 @@ async function createServer() {
       const {
         command,
         userName,
+        personalMemory,
+        personality,
+        brainModel,
         notificationPermissionGranted,
         weatherSummary,
         ownerFacebookUrl,
@@ -538,6 +701,9 @@ async function createServer() {
       } = req.body as {
         command?: string;
         userName?: string;
+        personalMemory?: string;
+        personality?: string;
+        brainModel?: "auto" | "lite";
         notificationPermissionGranted?: boolean;
         weatherSummary?: string;
         ownerFacebookUrl?: string;
@@ -554,9 +720,11 @@ async function createServer() {
         ...(Array.isArray(contacts) ? contacts.map((c) => `${c.name}: ${c.phone}`) : []),
       ].join(", ");
 
-      const intentResponse = await ai.models.generateContent({
-        model: "gemini-4-hydrogen",
+      const intentResponse = await generateWithQuotaFallback(ai, {
+        primaryModel:
+          brainModel === "lite" ? "gemini-3.5-flash-lite" : "gemini-4-hydrogen",
         contents: `User (${userName || "User"}) said: "${command}"
+Personal Memory: ${personalMemory?.trim() || "none"}
 Weather: ${weatherSummary || "unknown"}
 Owner Facebook Profile: ${ownerFacebookUrl || "not saved (search Rakib Mahmud)"}
 Saved contacts: ${contactContext}
@@ -565,6 +733,8 @@ Notification read permission granted: ${Boolean(notificationPermissionGranted)}`
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           systemInstruction: `You are Humaira (Humu), a natural, warm, human-sounding female personal assistant speaking in natural Bengali and English.
 ${CREATOR_IDENTITY_INSTRUCTION}
+${getPersonalityRule(personality)}
+${personalMemory?.trim() ? `Remember user preference/memory: ${personalMemory.trim()}.` : ""}
 ${HUMAN_FEMALE_DELIVERY_RULE}
 Speak smoothly in 1 to 2 crisp, affectionate spoken sentences.
 Classify the user's command into JSON:
@@ -658,8 +828,7 @@ Reply naturally in the user's language (Bengali if spoken in Bengali/Banglish, E
       let sources: Array<{ uri: string; title: string }> = [];
 
       if (parsed.intent === "internet_search") {
-        const searchRes = await ai.models.generateContent({
-          model: "gemini-4-hydrogen",
+        const searchRes = await generateWithQuotaFallback(ai, {
           contents: parsed.searchQuery || command,
           config: {
             thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
@@ -696,8 +865,7 @@ Reply naturally in the user's language (Bengali if spoken in Bengali/Banglish, E
       };
       const ai = getAiClient();
       const useBn = language !== "en";
-      const response = await ai.models.generateContent({
-        model: "gemini-4-hydrogen",
+      const response = await generateWithQuotaFallback(ai, {
         contents: `User name: ${userName || "Friend"}. Current time: ${
           localTime || new Date().toLocaleTimeString()
         }. Weather: ${weatherSummary || "clear"}.`,
@@ -730,8 +898,7 @@ Reply naturally in the user's language (Bengali if spoken in Bengali/Banglish, E
         return res.status(400).json({ error: "Please enter a search query." });
       }
       const ai = getAiClient();
-      const response = await ai.models.generateContent({
-        model: "gemini-4-hydrogen",
+      const response = await generateWithQuotaFallback(ai, {
         contents: query.trim(),
         config: {
           systemInstruction: `Provide a well-structured, accurate, up-to-date answer using web search results. ${
@@ -769,8 +936,7 @@ Reply naturally in the user's language (Bengali if spoken in Bengali/Banglish, E
         return res.status(400).json({ error: "Enter text to translate." });
       }
       const ai = getAiClient();
-      const response = await ai.models.generateContent({
-        model: "gemini-4-hydrogen",
+      const response = await generateWithQuotaFallback(ai, {
         contents: `Translate from ${sourceLang || "Auto-detect"} to ${targetLang || "Bengali"}:\n\n${text}`,
         config: {
           systemInstruction:
@@ -809,8 +975,7 @@ Reply naturally in the user's language (Bengali if spoken in Bengali/Banglish, E
         return res.status(400).json({ error: "Describe what you want AI Forge to create." });
       }
       const ai = getAiClient();
-      const response = await ai.models.generateContent({
-        model: "gemini-4-hydrogen",
+      const response = await generateWithQuotaFallback(ai, {
         contents: `Mode: ${mode || "Creative Draft"}\nTone: ${tone || "Professional"}\nLanguage: ${
           language || "English"
         }\n\nRequest:\n${prompt}`,
@@ -960,9 +1125,13 @@ Reply naturally in the user's language (Bengali if spoken in Bengali/Banglish, E
           text?: string;
           config?: {
             userName?: string;
+            personalMemory?: string;
             language?: "auto" | "en" | "bn";
             speechLang?: "bn-BD" | "en-US";
             voiceName?: string;
+            personality?: string;
+            liveVoiceModel?: "auto" | "standard";
+            brainModel?: "auto" | "lite";
             weatherSummary?: string;
             ownerFacebookUrl?: string;
             contacts?: Array<{ name: string; phone: string }>;
@@ -997,6 +1166,8 @@ Reply naturally in the user's language (Bengali if spoken in Bengali/Banglish, E
             cfg.userName || "Boss"
           }.
 ${CREATOR_IDENTITY_INSTRUCTION}
+${getPersonalityRule(cfg.personality)}
+${cfg.personalMemory?.trim() ? `Saved user memory/routine: ${cfg.personalMemory.trim()}.` : ""}
 ${HUMAN_FEMALE_DELIVERY_RULE}
 ${langRule}
 Current Weather: ${cfg.weatherSummary || "unavailable"}.

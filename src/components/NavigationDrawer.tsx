@@ -11,6 +11,7 @@ import {
   Mic,
   Settings,
   Smartphone,
+  StickyNote,
   Wand2,
   X,
 } from "lucide-react";
@@ -38,6 +39,7 @@ const DRAWER_LINKS: Array<{
   { screen: "search", label: "Internet Search", icon: Globe },
   { screen: "translator", label: "AI Translator", icon: Languages },
   { screen: "forge", label: "AI Forge", icon: Wand2 },
+  { screen: "notes", label: "Smart Notes & Tasks", icon: StickyNote },
   { screen: "phone_control", label: "Phone Control", icon: Smartphone },
   { screen: "history", label: "History", icon: Clock },
   { screen: "settings", label: "Settings", icon: Settings },

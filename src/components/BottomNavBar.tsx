@@ -1,9 +1,10 @@
-import { Grid2x2, Home, MessageSquare, Mic, Settings, Volume2 } from "lucide-react";
+import { History, Home, MessageSquare, Mic, Settings, Volume2 } from "lucide-react";
 import type { AppScreen, AssistantState } from "../types/humu";
 
 interface BottomNavBarProps {
   currentScreen: AppScreen;
   assistantState: AssistantState;
+  avatarSrc?: string;
   onNavigate: (screen: AppScreen) => void;
   onOrbTap: () => void;
 }
@@ -18,129 +19,131 @@ export function BottomNavBar({
   const isSpeaking = assistantState === "speaking";
   const isProcessing = assistantState === "processing";
 
-  const isMoreActive = [
-    "more",
-    "search",
-    "translator",
-    "forge",
-    "phone_control",
-    "history",
-    "help",
-    "about",
-  ].includes(currentScreen);
+  const isHistoryActive = currentScreen === "history";
 
   return (
-    <nav
-      aria-label="Primary navigation"
-      className="fixed bottom-0 left-0 right-0 z-40 pb-[env(safe-area-inset-bottom)] transform-gpu backdrop-blur-md bg-[#08051e]/92 border-t border-purple-500/30 shadow-[0_-8px_24px_rgba(88,28,135,0.28)]"
-    >
-      <div className="max-w-2xl mx-auto px-2 h-16 grid grid-cols-5 items-center relative">
-        {/* 1. Home */}
-        <button
-          type="button"
-          onClick={() => onNavigate("home")}
-          className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
-            currentScreen === "home"
-              ? "text-fuchsia-300"
-              : "text-slate-400 hover:text-purple-200"
-          }`}
-        >
-          <Home className="w-5 h-5" />
-          <span className="text-[11px] font-medium whitespace-nowrap">Home</span>
-        </button>
-
-        {/* 2. Chat */}
-        <button
-          type="button"
-          onClick={() => onNavigate("chat")}
-          className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
-            currentScreen === "chat"
-              ? "text-sky-300"
-              : "text-slate-400 hover:text-purple-200"
-          }`}
-        >
-          <MessageSquare className="w-5 h-5" />
-          <span className="text-[11px] font-medium whitespace-nowrap">Chat</span>
-        </button>
-
-        {/* 3. Central AI Logo Orb */}
-        <div className="flex items-center justify-center relative">
+    <div className="pointer-events-none fixed bottom-0 left-0 right-0 z-40 pb-[max(0.6rem,env(safe-area-inset-bottom))] px-3">
+      <nav
+        aria-label="Primary navigation"
+        className="pointer-events-auto max-w-md mx-auto rounded-full bg-[#15112c]/95 backdrop-blur-xl border border-white/[0.1] shadow-[0_14px_38px_rgba(0,0,0,0.68)]"
+      >
+        <div className="px-2 h-[58px] grid grid-cols-5 items-center relative">
+          {/* 1. Home */}
           <button
             type="button"
-            onClick={onOrbTap}
-            aria-label={
-              isListening
-                ? "Stop listening"
-                : isSpeaking
-                ? "Stop speaking"
-                : "Activate voice assistant"
-            }
-            className={`-mt-5 w-12 h-12 rounded-full flex items-center justify-center text-white border-2 transition-transform duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 ${
-              isListening
-                ? "bg-[#0d0a2a] border-sky-300 scale-105 shadow-[0_0_24px_rgba(56,189,248,0.75)]"
-                : isSpeaking
-                ? "bg-[#0d0a2a] border-teal-300 animate-humu-speak shadow-[0_0_26px_rgba(45,212,191,0.8)]"
-                : isProcessing
-                ? "bg-[#0d0a2a] border-amber-300 animate-pulse"
-                : "bg-[#0d0a2a] border-fuchsia-300/80 shadow-[0_0_20px_rgba(192,132,252,0.55)] hover:scale-105 active:scale-95"
+            onClick={() => onNavigate("home")}
+            className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+              currentScreen === "home"
+                ? "text-amber-300"
+                : "text-slate-400 hover:text-slate-200"
             }`}
           >
-            {isListening && (
-              <span className="pointer-events-none absolute inset-0 rounded-full border-2 border-sky-300/70 animate-humu-ripple" />
+            <Home className="w-[19px] h-[19px]" />
+            <span className="text-[10px] font-medium whitespace-nowrap">Home</span>
+            {currentScreen === "home" && (
+              <span className="w-4 h-0.5 rounded-full bg-amber-400" aria-hidden="true" />
             )}
-            {isSpeaking ? (
-              <Volume2 className="w-5 h-5 text-teal-300" />
-            ) : isListening ? (
-              <Mic className="w-5 h-5 text-sky-300" />
-            ) : (
-              <svg viewBox="0 0 28 22" className="w-6 h-5" fill="none" aria-hidden="true">
-                <path
-                  d="M3 17L1.5 6.5L8.5 11.5L14 3L19.5 11.5L26.5 6.5L25 17H3Z"
-                  fill="url(#navCrownFill)"
-                  stroke="#F8FAFC"
-                  strokeWidth="1.4"
-                  strokeLinejoin="round"
+          </button>
+
+          {/* 2. Chat */}
+          <button
+            type="button"
+            onClick={() => onNavigate("chat")}
+            className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+              currentScreen === "chat"
+                ? "text-amber-300"
+                : "text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            <MessageSquare className="w-[19px] h-[19px]" />
+            <span className="text-[10px] font-medium whitespace-nowrap">Chat</span>
+            {currentScreen === "chat" && (
+              <span className="w-4 h-0.5 rounded-full bg-amber-400" aria-hidden="true" />
+            )}
+          </button>
+
+          {/* 3. Center 3D Glowing Orb with Warm Gold Ring */}
+          <div className="flex items-center justify-center relative">
+            <button
+              type="button"
+              onClick={onOrbTap}
+              aria-label={
+                isListening
+                  ? "Stop listening"
+                  : isSpeaking
+                  ? "Stop speaking"
+                  : "Activate live voice assistant"
+              }
+              className={`-mt-6 w-[54px] h-[54px] rounded-full p-[3px] flex items-center justify-center transition-transform duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${
+                isListening
+                  ? "bg-[#0d0a20] border-[2.5px] border-sky-300 scale-105 shadow-[0_0_24px_rgba(56,189,248,0.65)]"
+                  : isSpeaking
+                  ? "bg-[#0d0a20] border-[2.5px] border-violet-300 animate-humu-speak shadow-[0_0_24px_rgba(167,139,250,0.7)]"
+                  : isProcessing
+                  ? "bg-[#0d0a20] border-[2.5px] border-amber-300 animate-pulse"
+                  : "bg-[#0d0a20] border-[2.5px] border-amber-400/90 shadow-[0_8px_24px_rgba(124,58,237,0.45)] hover:scale-105 active:scale-95"
+              }`}
+            >
+              {isListening && (
+                <span className="pointer-events-none absolute inset-0 rounded-full border-2 border-sky-300/65 animate-humu-ripple" />
+              )}
+              <div
+                className="w-full h-full rounded-full flex items-center justify-center relative overflow-hidden"
+                style={{
+                  background: isListening
+                    ? "radial-gradient(circle at 35% 28%, #bae6fd 0%, #0284c7 48%, #1e1b4b 100%)"
+                    : "radial-gradient(circle at 35% 28%, #ddd6fe 0%, #7c3aed 48%, #312e81 100%)",
+                }}
+              >
+                {/* Specular highlight like reference 3D sphere */}
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1.5 left-2.5 w-3 h-2 rounded-full bg-white/45 blur-[1px]"
                 />
-                <defs>
-                  <linearGradient id="navCrownFill" x1="2" y1="3" x2="26" y2="17" gradientUnits="userSpaceOnUse">
-                    <stop stopColor="#FDE047" />
-                    <stop offset="0.5" stopColor="#E879F9" />
-                    <stop offset="1" stopColor="#38BDF8" />
-                  </linearGradient>
-                </defs>
-              </svg>
+                {isSpeaking ? (
+                  <Volume2 className="w-5 h-5 text-white relative z-10" />
+                ) : isListening ? (
+                  <Mic className="w-5 h-5 text-white relative z-10" />
+                ) : null}
+              </div>
+            </button>
+          </div>
+
+          {/* 4. History */}
+          <button
+            type="button"
+            onClick={() => onNavigate("history")}
+            className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+              isHistoryActive
+                ? "text-amber-300"
+                : "text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            <History className="w-[19px] h-[19px]" />
+            <span className="text-[10px] font-medium whitespace-nowrap">History</span>
+            {isHistoryActive && (
+              <span className="w-4 h-0.5 rounded-full bg-amber-400" aria-hidden="true" />
+            )}
+          </button>
+
+          {/* 5. Settings */}
+          <button
+            type="button"
+            onClick={() => onNavigate("settings")}
+            className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+              currentScreen === "settings"
+                ? "text-amber-300"
+                : "text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            <Settings className="w-[19px] h-[19px]" />
+            <span className="text-[10px] font-medium whitespace-nowrap">Settings</span>
+            {currentScreen === "settings" && (
+              <span className="w-4 h-0.5 rounded-full bg-amber-400" aria-hidden="true" />
             )}
           </button>
         </div>
-
-        {/* 4. Settings */}
-        <button
-          type="button"
-          onClick={() => onNavigate("settings")}
-          className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
-            currentScreen === "settings"
-              ? "text-fuchsia-300"
-              : "text-slate-400 hover:text-purple-200"
-          }`}
-        >
-          <Settings className="w-5 h-5" />
-          <span className="text-[11px] font-medium whitespace-nowrap">Settings</span>
-        </button>
-
-        {/* 5. More */}
-        <button
-          type="button"
-          onClick={() => onNavigate("more")}
-          className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
-            isMoreActive
-              ? "text-sky-300"
-              : "text-slate-400 hover:text-purple-200"
-          }`}
-        >
-          <Grid2x2 className="w-5 h-5" />
-          <span className="text-[11px] font-medium whitespace-nowrap">More</span>
-        </button>
-      </div>
-    </nav>
+      </nav>
+    </div>
   );
 }

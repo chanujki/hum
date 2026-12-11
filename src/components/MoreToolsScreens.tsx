@@ -358,17 +358,18 @@ export function AiForgeScreen({
       <div className="humu-neon-card rounded-2xl p-4 space-y-3.5">
         <div className="flex flex-wrap gap-2">
           {[
-            "Email Drafter",
-            "Code Assistant",
-            "Social Post",
-            "Smart Summary",
+            "Email & Application",
+            "Facebook Caption",
+            "Code & Debug Helper",
+            "Study Summary",
             "Bengali Creative Writing",
+            "CV & Bio Polish",
           ].map((m) => (
             <button
               key={m}
               type="button"
               onClick={() => setMode(m)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${
+              className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${
                 mode === m
                   ? "bg-purple-600/45 border-fuchsia-400 text-white"
                   : "bg-[#08051c] border-purple-500/30 text-purple-200"
@@ -379,11 +380,28 @@ export function AiForgeScreen({
           ))}
         </div>
 
+        <div className="flex flex-wrap gap-1.5">
+          {[
+            "বসের কাছে ছুটির দরখাস্ত লিখে দাও",
+            "ভ্রমণের ছবির জন্য সুন্দর বাংলা ক্যাপশন",
+            "কোনো টপিকের সহজ স্টাডি নোট",
+          ].map((starter) => (
+            <button
+              key={starter}
+              type="button"
+              onClick={() => setPrompt(starter)}
+              className="px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-purple-400/20 text-[11px] text-purple-200 cursor-pointer"
+            >
+              + {starter}
+            </button>
+          ))}
+        </div>
+
         <div className="grid grid-cols-2 gap-3">
           <select
             value={tone}
             onChange={(e) => setTone(e.target.value)}
-            className="px-3 py-2 rounded-xl bg-[#08051c] border border-purple-400/35 text-xs text-white"
+            className="min-h-[42px] px-3 py-2 rounded-xl bg-[#08051c] border border-purple-400/35 text-xs text-white"
           >
             <option>Professional</option>
             <option>Friendly</option>
@@ -394,10 +412,10 @@ export function AiForgeScreen({
           <select
             value={language}
             onChange={(e) => setLanguage(e.target.value)}
-            className="px-3 py-2 rounded-xl bg-[#08051c] border border-purple-400/35 text-xs text-white"
+            className="min-h-[42px] px-3 py-2 rounded-xl bg-[#08051c] border border-purple-400/35 text-xs text-white"
           >
-            <option>English</option>
             <option>Bengali (বাংলা)</option>
+            <option>English</option>
           </select>
         </div>
 
@@ -405,7 +423,7 @@ export function AiForgeScreen({
           rows={4}
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
-          placeholder="Describe what you want AI Forge to craft..."
+          placeholder="কী লিখতে বা বানাতে চান তা বর্ণনা করুন..."
           className="w-full p-3.5 rounded-xl bg-[#08051c] border border-purple-400/35 text-sm text-white placeholder:text-purple-300/50 focus:outline-none focus:border-sky-400"
         />
 
@@ -565,6 +583,23 @@ export function PhoneControlScreen({
                 {timerSecondsLeft}s
               </span>
             )}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {[
+              { label: "5m Break", secs: 300 },
+              { label: "15m Quick", secs: 900 },
+              { label: "25m Focus", secs: 1500 },
+              { label: "45m Deep", secs: 2700 },
+            ].map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => onStartTimer(preset.secs)}
+                className="min-h-[34px] px-2.5 rounded-lg bg-[#08051c] border border-purple-400/30 hover:border-sky-400/60 text-[11px] font-semibold text-purple-100 cursor-pointer"
+              >
+                {preset.label}
+              </button>
+            ))}
           </div>
           <div className="flex items-center gap-2">
             <input
@@ -882,14 +917,14 @@ export function AboutScreen() {
         <div className="flex items-center gap-2.5">
           <Info className="w-5 h-5 text-fuchsia-300" />
           <h2 className="font-display text-lg font-bold text-white">
-            About HUMU AI
+            About HUMU AI (হুমাইরা / হুমু)
           </h2>
         </div>
         <p className="text-sm text-purple-100/90 leading-relaxed">
-          HUMU AI is your bilingual personal assistant designed with a luminous purple and electric blue interface. It combines real-time voice interaction, multimodal camera understanding, live local weather, web-grounded search, translation, creative drafting, and permission-safe device utilities.
+          HUMU AI (হুমাইরা, আদরের নাম হুমু) হলো আপনার বাংলা ও ইংরেজি পার্সোনাল ভয়েস অ্যাসিস্ট্যান্ট — রাকিব মাহমুদ (রিকু)-র জন্য তৈরি। এতে রিয়েল-টাইম লাইভ ভয়েস কল, ক্যামেরা ও স্ক্রিন ভিশন, স্মার্ট নোটস ও দৈনিক ব্রিফিং, লাইভ আবহাওয়া, ওয়েব সার্চ এবং জার্ভিস হ্যান্ডস-ফ্রি কন্ট্রোল একসাথে রয়েছে।
         </p>
         <p className="text-xs text-sky-200/80">
-          Your personal profile, avatar choices, and conversation history are saved locally on your device, and sensitive Jarvis actions always ask for your confirmation.
+          আপনার ব্যক্তিগত তথ্য, নোট, মেমোরি ও চ্যাট হিস্ট্রি ডিভাইসে নিরাপদে সংরক্ষিত থাকে এবং যেকোনো সংবেদনশীল কাজের আগে হুমু অনুমতি নেয়।
         </p>
       </div>
     </div>

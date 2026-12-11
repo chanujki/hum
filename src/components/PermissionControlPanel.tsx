@@ -4,14 +4,16 @@ import {
   Bell,
   Camera,
   CheckCircle2,
+  ChevronRight,
   ClipboardCheck,
   Database,
   MapPin,
   Mic,
   Monitor,
   RefreshCw,
-  ShieldCheck,
+  ShieldAlert,
   Smartphone,
+  Sparkles,
   Volume2,
   XCircle,
 } from "lucide-react";
@@ -70,14 +72,13 @@ export function PermissionControlPanel({
     );
 
   const hasWakeLock =
-    typeof navigator !== "undefined" &&
-    "wakeLock" in navigator;
+    typeof navigator !== "undefined" && "wakeLock" in navigator;
 
   const [statuses, setStatuses] = useState<PermStatuses>({
     microphone: "prompt",
     camera: "prompt",
     screen: hasDisplayMedia ? "prompt" : "unsupported",
-    wakeLock: hasWakeLock ? (settings.keepScreenAwake !== false ? "prompt" : "prompt") : "unsupported",
+    wakeLock: hasWakeLock ? "prompt" : "unsupported",
     geolocation: "prompt",
     notifications:
       "Notification" in window
@@ -169,7 +170,8 @@ export function PermissionControlPanel({
       setItemError("audio", null);
       setFeedback({ type: "ok", text: "স্পিকার সাউন্ড এবং অটো-প্লে আনলক হয়েছে।" });
     } catch {
-      const reason = "ব্রাউজার অটো-সাউন্ড আটকে রেখেছে — স্ক্রিনে একবার ট্যাপ করে আবার চালু করুন।";
+      const reason =
+        "ব্রাউজার অটো-সাউন্ড আটকে রেখেছে — স্ক্রিনে একবার ট্যাপ করে আবার চালু করুন।";
       setItemError("audio", reason);
       setFeedback({ type: "warn", text: reason });
     }
@@ -253,7 +255,7 @@ export function PermissionControlPanel({
       setItemError("screen", null);
       setFeedback({
         type: "ok",
-        text: "স্ক্রিন পারমিশন পাওয়া গেছে! Camera > Screen বাটনে চাপ দিলে স্ক্রিন স্ক্যান করতে পারবেন।",
+        text: "স্ক্রিন পারমিশন পাওয়া গেছে! স্ক্রিন স্ক্যান বা শেয়ার এখন সক্রিয় আছে।",
       });
     } catch (err) {
       const isUnsupported = !hasDisplayMedia;
@@ -415,190 +417,183 @@ export function PermissionControlPanel({
     setBusyKey(null);
     setFeedback({
       type: "ok",
-      text: "সব মূল পারমিশন চেক সম্পন্ন হয়েছে! স্ক্রিন শেয়ার প্রয়োজন হলে নিচে Screen বাটনে চাপ দিন।",
+      text: "সব মূল পারমিশন চেক সম্পন্ন হয়েছে! স্ক্রিন শেয়ার প্রয়োজন হলে নিচে Screen Control সারি ট্যাপ করুন।",
     });
   };
 
-  const renderStatusText = (state: PermState | boolean) => {
+  const renderStatusLabel = (state: PermState | boolean, extraDesc: string) => {
     if (state === true || state === "granted") {
       return (
-        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-300">
-          <CheckCircle2 className="w-3.5 h-3.5" />
-          <span>চালু আছে</span>
+        <span className="inline-flex items-center gap-1.5 text-xs text-emerald-300">
+          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+          <span>On · {extraDesc}</span>
         </span>
       );
     }
     if (state === "denied") {
       return (
-        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-300">
-          <XCircle className="w-3.5 h-3.5" />
-          <span>ব্লক করা</span>
+        <span className="inline-flex items-center gap-1.5 text-xs text-rose-300">
+          <XCircle className="w-3.5 h-3.5 shrink-0" />
+          <span>Blocked · ট্যাপ করে সমাধান দেখুন</span>
         </span>
       );
     }
     if (state === "unsupported") {
       return (
-        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400">
-          <AlertTriangle className="w-3.5 h-3.5 text-slate-400" />
-          <span>সাপোর্ট নেই</span>
+        <span className="inline-flex items-center gap-1.5 text-xs text-slate-400">
+          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+          <span>সাপোর্ট নেই · বিকল্প দেখুন</span>
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-300">
-        <AlertTriangle className="w-3.5 h-3.5" />
-        <span>চালু করতে হবে</span>
+      <span className="inline-flex items-center gap-1.5 text-xs text-purple-200/75">
+        <span>Off · ট্যাপ করে চালু করুন ({extraDesc})</span>
       </span>
     );
   };
 
-  const permissionItems: Array<{
+  const permissionRows: Array<{
     key: string;
     title: string;
-    desc: string;
+    subtitleHint: string;
     icon: typeof Mic;
     state: PermState | boolean;
     onEnable: () => void;
-    buttonLabel: string;
   }> = [
     {
-      key: "microphone",
-      title: "Microphone (মাইক্রোফোন)",
-      desc: "ভয়েস কল, জার্ভিস কমান্ড ও কথা শুনে বোঝার জন্য",
-      icon: Mic,
-      state: statuses.microphone,
-      onEnable: requestMic,
-      buttonLabel: statuses.microphone === "granted" ? "চেক করুন" : "চালু করুন",
-    },
-    {
-      key: "camera",
-      title: "Camera (ক্যামেরা ভিশন)",
-      desc: "ছবি তুলে হুমাইরাকে দেখানো ও লেখা স্ক্যান করার জন্য",
-      icon: Camera,
-      state: statuses.camera,
-      onEnable: requestCamera,
-      buttonLabel: statuses.camera === "granted" ? "চেক করুন" : "চালু করুন",
-    },
-    {
       key: "screen",
-      title: "Screen Permission (স্ক্রিন ক্যাপচার)",
-      desc: "স্ক্রিন শেয়ার করে স্ক্রিনের লেখা বা সমস্যা দেখানোর জন্য",
+      title: "Screen control & capture",
+      subtitleHint: "স্ক্রিন শেয়ার ও পড়া",
       icon: Monitor,
       state: statuses.screen,
       onEnable: requestScreen,
-      buttonLabel: statuses.screen === "unsupported" ? "কারণ দেখুন" : "চালু করুন",
     },
     {
-      key: "wakeLock",
-      title: "Keep Screen Awake (স্ক্রিন অন রাখা)",
-      desc: "ভয়েস কল বা কাজের সময় ফোনের স্ক্রিন হঠাৎ বন্ধ না হওয়ার জন্য",
-      icon: Smartphone,
-      state: statuses.wakeLock,
-      onEnable: requestWakeLock,
-      buttonLabel: statuses.wakeLock === "granted" ? "সক্রিয়" : "চালু করুন",
+      key: "microphone",
+      title: "Microphone access",
+      subtitleHint: "ভয়েস কল ও কথা বোঝা",
+      icon: Mic,
+      state: statuses.microphone,
+      onEnable: requestMic,
     },
     {
-      key: "geolocation",
-      title: "Location / GPS (লোকেশন)",
-      desc: "সঠিক এলাকার লাইভ আবহাওয়া ও তাপমাত্রা জানার জন্য",
-      icon: MapPin,
-      state: statuses.geolocation,
-      onEnable: requestLocation,
-      buttonLabel: statuses.geolocation === "granted" ? "আপডেট" : "চালু করুন",
+      key: "camera",
+      title: "Camera vision access",
+      subtitleHint: "ছবি ও লেখা স্ক্যান",
+      icon: Camera,
+      state: statuses.camera,
+      onEnable: requestCamera,
     },
     {
       key: "notifications",
-      title: "Notifications (নোটিফিকেশন ও অ্যালার্ম)",
-      desc: "অ্যালার্ম, টাইমার ও জরুরি রিমাইন্ডার পাওয়ার জন্য",
+      title: "Notification access (Phone monitor)",
+      subtitleHint: "অ্যালার্ম ও রিমাইন্ডার",
       icon: Bell,
       state:
         statuses.notifications === "granted" && settings.notificationReadAllowed
           ? "granted"
           : statuses.notifications,
       onEnable: requestNotifications,
-      buttonLabel: statuses.notifications === "granted" ? "চালু আছে" : "চালু করুন",
+    },
+    {
+      key: "geolocation",
+      title: "Location & Weather GPS",
+      subtitleHint: "এলাকার সঠিক আবহাওয়া",
+      icon: MapPin,
+      state: statuses.geolocation,
+      onEnable: requestLocation,
+    },
+    {
+      key: "wakeLock",
+      title: "Keep running & screen awake",
+      subtitleHint: "কলের সময় স্ক্রিন অন",
+      icon: Smartphone,
+      state: statuses.wakeLock,
+      onEnable: requestWakeLock,
     },
     {
       key: "audio",
-      title: "Speaker Output (স্পিকার অডিও)",
-      desc: "হুমাইরার মিষ্টি মেয়ের কণ্ঠ সরাসরি স্পিকারে শোনার জন্য",
+      title: "Speaker output unlock",
+      subtitleHint: "হুমাইরার ভয়েস প্লে",
       icon: Volume2,
       state: statuses.audioUnlocked,
       onEnable: unlockSpeakerAudio,
-      buttonLabel: statuses.audioUnlocked ? "আনলকড" : "চালু করুন",
     },
     {
       key: "clipboard",
-      title: "Clipboard & Storage (কপি ও সেভ)",
-      desc: "লেখা কপি করা ও চ্যাট/সেটিংস স্থায়ীভাবে সেভ রাখার জন্য",
+      title: "Clipboard & local storage",
+      subtitleHint: "কপি ও ডেটা সংরক্ষণ",
       icon: ClipboardCheck,
-      state: statuses.clipboard === "granted" || statuses.storage === "granted" ? "granted" : statuses.clipboard,
+      state:
+        statuses.clipboard === "granted" || statuses.storage === "granted"
+          ? "granted"
+          : statuses.clipboard,
       onEnable: requestClipboardAndStorage,
-      buttonLabel: statuses.clipboard === "granted" ? "টেস্ট" : "চালু করুন",
     },
   ];
 
-  // Live Blocker Summary so the user instantly knows WHICH missing permission blocks WHAT feature
   const activeBlockers: string[] = [];
   if (!navigator.onLine) {
-    activeBlockers.push("ইন্টারনেট সংযোগ বন্ধ — তাই ভয়েস কল, চ্যাট, সার্চ ও আবহাওয়া আপডেট হচ্ছে না।");
+    activeBlockers.push(
+      "ইন্টারনেট সংযোগ বন্ধ — তাই ভয়েস কল, চ্যাট, সার্চ ও আবহাওয়া আপডেট হচ্ছে না।"
+    );
   }
   if (statuses.microphone === "denied") {
-    activeBlockers.push("Microphone ব্লক করা আছে — তাই মুখে কথা বলা যাচ্ছে না। ওপরের 🔒 আইকন থেকে Microphone Allow করুন।");
+    activeBlockers.push(
+      "Microphone ব্লক করা আছে — তাই মুখে কথা বলা যাচ্ছে না। অ্যাড্রেস বারের 🔒 আইকন থেকে Microphone Allow করুন।"
+    );
   }
   if (statuses.camera === "denied") {
-    activeBlockers.push("Camera ব্লক করা আছে — তাই সরাসরি ক্যামেরা খুলছে না। 🔒 আইকন থেকে Camera Allow করুন অথবা Gallery ব্যবহার করুন।");
+    activeBlockers.push(
+      "Camera ব্লক করা আছে — তাই সরাসরি ক্যামেরা খুলছে না। 🔒 আইকন থেকে Camera Allow করুন অথবা Gallery ব্যবহার করুন।"
+    );
   }
   if (statuses.screen === "denied") {
-    activeBlockers.push("Screen Permission ব্লক করা আছে — তাই স্ক্রিন শেয়ার করে দেখা যাচ্ছে না।");
+    activeBlockers.push(
+      "Screen Permission ব্লক করা আছে — তাই স্ক্রিন শেয়ার করে দেখা যাচ্ছে না।"
+    );
   } else if (statuses.screen === "unsupported") {
-    activeBlockers.push("Screen Capture এই মোবাইল ব্রাউজারে সরাসরি সাপোর্ট নেই — তবে স্ক্রিনশট তুলে Camera > Gallery থেকে দেখালে আমি স্ক্রিন পড়ে দেব।");
+    activeBlockers.push(
+      "Screen Capture এই মোবাইল ব্রাউজারে সরাসরি সাপোর্ট নেই — তবে স্ক্রিনশট তুলে Camera > Gallery থেকে দেখালে আমি স্ক্রিন পড়ে দেব।"
+    );
   }
   if (statuses.geolocation === "denied") {
-    activeBlockers.push("Location/GPS বন্ধ আছে — তাই নিজ এলাকার আবহাওয়া স্বয়ংক্রিয়ভাবে পাওয়া যাচ্ছে না।");
+    activeBlockers.push(
+      "Location/GPS বন্ধ আছে — তাই নিজ এলাকার আবহাওয়া স্বয়ংক্রিয়ভাবে পাওয়া যাচ্ছে না।"
+    );
   }
   if (statuses.notifications === "denied") {
-    activeBlockers.push("Notification ব্লক করা আছে — তাই ব্যাকগ্রাউন্ড রিমাইন্ডার বা অ্যালার্ট দেখাবে না।");
+    activeBlockers.push(
+      "Notification ব্লক করা আছে — তাই ব্যাকগ্রাউন্ড রিমাইন্ডার বা অ্যালার্ট দেখাবে না।"
+    );
   }
 
   return (
-    <section
-      id="humu-permissions-hub"
-      className="rounded-3xl bg-[#0d0924]/92 border border-purple-400/25 p-5 sm:p-6 space-y-5 shadow-[0_12px_36px_rgba(6,4,20,0.6)]"
-    >
-      {/* Clean Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-violet-500/20 border border-violet-400/35 flex items-center justify-center text-violet-300 shrink-0">
-            <ShieldCheck className="w-5 h-5" />
-          </div>
-          <div>
-            <h2 className="font-display text-lg sm:text-xl font-bold text-white tracking-tight">
-              অল পারমিশন ও ডায়াগনস্টিক সেন্টার
-            </h2>
-            <p className="text-xs sm:text-sm text-purple-200/75 mt-0.5 leading-relaxed">
-              স্ক্রিন পারমিশন থেকে শুরু করে মাইক, ক্যামেরা, লোকেশন ও স্পিকার — সব পারমিশন এক জায়গা থেকে চালু করুন ও সমস্যা দেখুন।
-            </p>
-          </div>
+    <section id="humu-permissions-hub" className="space-y-3">
+      <div className="flex items-center justify-between px-1">
+        <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-purple-200/85">
+          <Sparkles className="w-4 h-4 text-violet-300 shrink-0" />
+          <span>Phone Control &amp; Permissions</span>
         </div>
 
         <button
           type="button"
           onClick={refreshAllStatuses}
-          className="self-start sm:self-center min-h-[44px] px-4 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-purple-400/30 text-xs font-semibold text-purple-100 flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+          className="min-h-[36px] px-3 rounded-xl text-xs font-semibold text-purple-200 hover:text-white hover:bg-white/[0.06] flex items-center gap-1.5 cursor-pointer transition-colors"
         >
-          <RefreshCw className="w-4 h-4" />
+          <RefreshCw className="w-3.5 h-3.5" />
           <span>রিফ্রেশ</span>
         </button>
       </div>
 
-      {/* Primary Violet Action Button inspired by modern Settings design */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      {/* Primary Action Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <button
           type="button"
           disabled={busyKey === "all"}
           onClick={handleEnableAll}
-          className="min-h-[48px] px-5 rounded-2xl bg-gradient-to-r from-violet-500 via-purple-500 to-indigo-500 hover:brightness-110 text-white text-sm font-bold shadow-[0_8px_24px_rgba(139,92,246,0.35)] cursor-pointer transition-all disabled:opacity-60"
+          className="min-h-[48px] px-5 rounded-2xl bg-gradient-to-r from-violet-500 via-purple-500 to-indigo-500 hover:brightness-110 text-white text-sm font-bold shadow-[0_8px_24px_rgba(139,92,246,0.32)] cursor-pointer transition-all disabled:opacity-60"
         >
           {busyKey === "all" ? "পারমিশন চেক হচ্ছে..." : "সব পারমিশন একসাথে চালু করুন"}
         </button>
@@ -607,7 +602,7 @@ export function PermissionControlPanel({
           <button
             type="button"
             onClick={onOpenCameraScreen}
-            className="min-h-[48px] px-5 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-purple-400/35 text-violet-200 text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            className="min-h-[48px] px-5 rounded-2xl bg-[#0d0924]/92 hover:bg-white/[0.07] border border-purple-400/25 text-violet-200 text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors"
           >
             <Monitor className="w-4 h-4" />
             <span>স্ক্রিন / ক্যামেরা ভিশন খুলুন</span>
@@ -615,7 +610,6 @@ export function PermissionControlPanel({
         )}
       </div>
 
-      {/* Live Direct Feedback */}
       {feedback && (
         <div
           className={`rounded-2xl px-4 py-3 text-xs sm:text-sm leading-relaxed border ${
@@ -628,7 +622,6 @@ export function PermissionControlPanel({
         </div>
       )}
 
-      {/* Direct Blocker Diagnostics List */}
       {activeBlockers.length > 0 && (
         <div className="rounded-2xl p-4 bg-rose-500/10 border border-rose-400/30 space-y-2">
           <div className="flex items-center gap-2 text-xs font-bold text-rose-200">
@@ -643,57 +636,97 @@ export function PermissionControlPanel({
         </div>
       )}
 
-      {/* Uniform Permission Rows Grid (All Permissions Equal Clean Size) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        {permissionItems.map((item) => {
-          const Icon = item.icon;
-          const isBusy = busyKey === item.key;
-          const specificError = itemDiagnostics[item.key];
+      {/* Clean Grouped Native List Rows */}
+      <div className="rounded-3xl bg-[#0d0924]/92 border border-purple-400/20 shadow-[0_12px_36px_rgba(6,4,20,0.55)] overflow-hidden divide-y divide-purple-400/12">
+        {permissionRows.map((row) => {
+          const Icon = row.icon;
+          const isBusy = busyKey === row.key;
+          const specificError = itemDiagnostics[row.key];
+
           return (
-            <div
-              key={item.key}
-              className="p-4 rounded-2xl bg-[#070518]/90 border border-purple-400/20 flex flex-col justify-between gap-3 min-h-[108px]"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-start gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-purple-500/15 border border-purple-400/25 flex items-center justify-center text-sky-300 shrink-0">
-                    <Icon className="w-4 h-4" />
+            <div key={row.key}>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={row.onEnable}
+                className="w-full min-h-[64px] px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-white/[0.03] transition-colors cursor-pointer disabled:opacity-60"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-violet-600 text-white flex items-center justify-center shrink-0 shadow-[0_4px_12px_rgba(124,58,237,0.35)]">
+                    <Icon className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-xs sm:text-sm font-bold text-white leading-snug">
-                      {item.title}
+                    <p className="text-sm font-semibold text-white leading-tight truncate">
+                      {row.title}
                     </p>
-                    <div className="mt-1 flex items-center gap-2">
-                      {renderStatusText(item.state)}
+                    <div className="mt-1 truncate">
+                      {renderStatusLabel(row.state, row.subtitleHint)}
                     </div>
-                    <p className="text-[11px] sm:text-xs text-purple-200/70 mt-1.5 leading-snug">
-                      {item.desc}
-                    </p>
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={item.onEnable}
-                  className={`shrink-0 min-h-[44px] px-3.5 rounded-xl text-xs font-semibold cursor-pointer border whitespace-nowrap transition-colors ${
-                    item.state === true || item.state === "granted"
-                      ? "bg-emerald-500/15 border-emerald-400/40 text-emerald-200 hover:bg-emerald-500/25"
-                      : "bg-violet-500/25 border-violet-400/45 text-white hover:bg-violet-500/40"
-                  }`}
-                >
-                  {isBusy ? "..." : item.buttonLabel}
-                </button>
-              </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {isBusy ? (
+                    <span className="text-xs font-semibold text-violet-300">...</span>
+                  ) : (
+                    <ChevronRight className="w-5 h-5 text-purple-200/70" />
+                  )}
+                </div>
+              </button>
 
               {specificError && (
-                <p className="text-[11px] text-amber-200/95 pt-2 border-t border-purple-400/15 leading-relaxed">
+                <div className="px-4 pb-3.5 pt-1 text-xs text-amber-200/95 leading-relaxed bg-[#070518]/65">
                   {specificError}
-                </p>
+                </div>
               )}
             </div>
           );
         })}
+
+        {/* Confirm Sensitive Phone Actions Switch Row */}
+        <div className="min-h-[64px] px-4 py-3.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-violet-600 text-white flex items-center justify-center shrink-0 shadow-[0_4px_12px_rgba(124,58,237,0.35)]">
+              <ShieldAlert className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-white leading-tight">
+                Confirm sensitive actions
+              </p>
+              <p className="text-xs text-purple-200/75 mt-0.5 leading-snug">
+                কল বা হিস্ট্রি ডিলিট করার আগে অনুমতি চাইবে
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.jarvisConfirmSensitive}
+            aria-label="Confirm sensitive actions"
+            onClick={() =>
+              setSettings((p) => ({
+                ...p,
+                jarvisConfirmSensitive: !p.jarvisConfirmSensitive,
+              }))
+            }
+            className="min-h-[44px] min-w-[52px] flex items-center justify-end cursor-pointer shrink-0"
+          >
+            <span
+              className={`w-12 h-7 rounded-full p-1 transition-colors flex items-center ${
+                settings.jarvisConfirmSensitive
+                  ? "bg-violet-500 justify-end"
+                  : "bg-[#1a153a] border border-purple-400/25 justify-start"
+              }`}
+            >
+              <span
+                className={`w-5 h-5 rounded-full transition-colors ${
+                  settings.jarvisConfirmSensitive ? "bg-white" : "bg-purple-300/60"
+                }`}
+              />
+            </span>
+          </button>
+        </div>
       </div>
     </section>
   );

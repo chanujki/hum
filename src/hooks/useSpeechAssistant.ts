@@ -272,6 +272,8 @@ export function useSpeechAssistant(settings: UserSettings) {
           ? "bn"
           : "en";
 
+      const volume = Math.max(0.1, Math.min(1, settings.voiceVolume ?? 0.9));
+
       // Use Gemini natural human female voice whenever default voice is active or previewing
       const useGeminiHumanVoice = Boolean(voiceOverride) || !settings.selectedVoiceName;
 
@@ -292,9 +294,12 @@ export function useSpeechAssistant(settings: UserSettings) {
             const arrayBuf = base64ToArrayBuffer(audioBase64);
             const audioBuffer = await ctx.decodeAudioData(arrayBuf);
             const source = ctx.createBufferSource();
+            const gainNode = ctx.createGain();
+            gainNode.gain.value = volume;
             source.buffer = audioBuffer;
             source.playbackRate.value = settings.voiceRate || 1;
-            source.connect(ctx.destination);
+            source.connect(gainNode);
+            gainNode.connect(ctx.destination);
             activeSourceRef.current = source;
             source.onended = () => {
               if (activeSourceRef.current === source) {
@@ -310,6 +315,7 @@ export function useSpeechAssistant(settings: UserSettings) {
           // Fallback to HTML5 Audio element
           const audio = new Audio(`data:${mimeType};base64,${audioBase64}`);
           audio.playbackRate = settings.voiceRate || 1;
+          audio.volume = volume;
           activeAudioRef.current = audio;
           audio.onended = () => {
             activeAudioRef.current = null;
@@ -360,6 +366,7 @@ export function useSpeechAssistant(settings: UserSettings) {
 
       utterance.rate = settings.voiceRate || 1;
       utterance.pitch = settings.voicePitch || 1;
+      utterance.volume = volume;
 
       utterance.onstart = () => setIsSpeaking(true);
       utterance.onend = () => {
@@ -379,6 +386,7 @@ export function useSpeechAssistant(settings: UserSettings) {
       settings.selectedVoiceName,
       settings.voicePitch,
       settings.voiceRate,
+      settings.voiceVolume,
       stopSpeaking,
       unlockPlaybackAudio,
     ]

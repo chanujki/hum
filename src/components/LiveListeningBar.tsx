@@ -46,37 +46,37 @@ export function LiveListeningBar({
     : isProcessing
     ? "Thinking..."
     : isSpeaking
-    ? "HUMU AI is speaking..."
+    ? "হুমু কথা বলছে..."
     : alwaysOnMode
-    ? "24/7 Active · Tap mic"
-    : "Tap to speak";
+    ? "24/7 প্রস্তুত · ট্যাপ করুন"
+    : "কথা বলতে ট্যাপ করুন";
 
   return (
     <div
-      className={`w-full rounded-2xl p-4 transition-all duration-300 ${
+      className={`w-full rounded-2xl p-3.5 transition-colors duration-200 border ${
         isListening
-          ? "humu-neon-card-blue border-sky-400/75 shadow-[0_0_32px_rgba(56,189,248,0.28)]"
+          ? "bg-[#141432] border-sky-400/45"
           : isSpeaking
-          ? "humu-neon-card border-fuchsia-400/75 shadow-[0_0_32px_rgba(232,121,249,0.28)]"
+          ? "bg-[#171232] border-violet-400/45"
           : isUnavailable
-          ? "humu-neon-card border-rose-400/55"
-          : "humu-neon-card"
+          ? "bg-[#1b1122] border-rose-400/35"
+          : "bg-[#121024]/95 border-white/[0.08]"
       }`}
     >
       <div className="flex items-center justify-between gap-3">
-        {/* Microphone / Action Button */}
+        {/* Mic Trigger */}
         <button
           type="button"
           onClick={isSpeaking ? onStopSpeaking : onToggleListening}
           aria-label={isListening ? "Stop listening" : isSpeaking ? "Stop speaking" : "Tap to speak"}
-          className={`shrink-0 min-w-[48px] min-h-[48px] w-12 h-12 rounded-full flex items-center justify-center text-white transition-transform active:scale-95 cursor-pointer ${
+          className={`shrink-0 min-w-[44px] min-h-[44px] w-11 h-11 rounded-full flex items-center justify-center text-white transition-transform active:scale-95 cursor-pointer ${
             isListening
-              ? "bg-gradient-to-tr from-sky-500 to-purple-500 shadow-[0_0_22px_rgba(56,189,248,0.7)]"
+              ? "bg-sky-500"
               : isSpeaking
-              ? "bg-gradient-to-tr from-fuchsia-500 to-purple-600 shadow-[0_0_22px_rgba(232,121,249,0.7)]"
+              ? "bg-violet-600"
               : isUnavailable
-              ? "bg-rose-500/25 border border-rose-400/50 text-rose-200"
-              : "humu-orb-glow"
+              ? "bg-rose-500/20 border border-rose-400/40 text-rose-200"
+              : "bg-violet-600 hover:bg-violet-500"
           }`}
         >
           {isListening ? (
@@ -90,10 +90,10 @@ export function LiveListeningBar({
           )}
         </button>
 
-        {/* Center Status + 24/7 + Language Switch + Live Sound Waves */}
+        {/* Center Status + Language Switch + Sound Waves */}
         <div className="flex-1 min-w-0">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-sm sm:text-base font-semibold text-white truncate">
+            <p className="text-xs sm:text-sm font-semibold text-white truncate">
               {statusText}
             </p>
             <div className="flex items-center gap-1.5 shrink-0">
@@ -103,8 +103,8 @@ export function LiveListeningBar({
                 title="24/7 Hands-Free Continuous Listening"
                 className={`px-2 py-1 rounded-lg text-[11px] font-semibold border flex items-center gap-1 cursor-pointer transition-colors ${
                   alwaysOnMode
-                    ? "bg-emerald-500/25 border-emerald-400/60 text-emerald-200"
-                    : "bg-[#08051c] border-purple-400/30 text-purple-300 hover:text-white"
+                    ? "bg-emerald-500/20 border-emerald-400/40 text-emerald-300"
+                    : "bg-white/[0.04] border-white/[0.08] text-slate-400 hover:text-white"
                 }`}
               >
                 <Radio className="w-3 h-3" />
@@ -112,14 +112,14 @@ export function LiveListeningBar({
               </button>
 
               {!isListening && !isSpeaking && (
-                <div className="flex items-center rounded-lg bg-[#08051c] border border-purple-400/30 p-0.5">
+                <div className="flex items-center rounded-lg bg-[#090816] border border-white/[0.08] p-0.5">
                   <button
                     type="button"
                     onClick={() => onChangeSpeechLang("bn-BD")}
-                    className={`px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer ${
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer transition-colors ${
                       speechLang === "bn-BD"
-                        ? "bg-purple-600 text-white"
-                        : "text-purple-300 hover:text-white"
+                        ? "bg-violet-600 text-white"
+                        : "text-slate-400 hover:text-white"
                     }`}
                   >
                     বাংলা
@@ -127,10 +127,10 @@ export function LiveListeningBar({
                   <button
                     type="button"
                     onClick={() => onChangeSpeechLang("en-US")}
-                    className={`px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer ${
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-semibold cursor-pointer transition-colors ${
                       speechLang === "en-US"
-                        ? "bg-sky-600 text-white"
-                        : "text-purple-300 hover:text-white"
+                        ? "bg-violet-600 text-white"
+                        : "text-slate-400 hover:text-white"
                     }`}
                   >
                     EN
@@ -142,16 +142,16 @@ export function LiveListeningBar({
                 <button
                   type="button"
                   onClick={onToggleListening}
-                  className="shrink-0 px-2.5 py-1 rounded-lg text-xs font-medium bg-rose-500/20 text-rose-200 border border-rose-400/40 hover:bg-rose-500/30 transition-colors cursor-pointer"
+                  className="shrink-0 px-2.5 py-1 rounded-lg text-xs font-medium bg-rose-500/20 text-rose-200 border border-rose-400/35 hover:bg-rose-500/30 transition-colors cursor-pointer"
                 >
-                  Stop listening
+                  Stop
                 </button>
               )}
               {isSpeaking && (
                 <button
                   type="button"
                   onClick={onStopSpeaking}
-                  className="shrink-0 px-2.5 py-1 rounded-lg text-xs font-medium bg-purple-500/25 text-purple-100 border border-purple-400/40 hover:bg-purple-500/35 transition-colors cursor-pointer"
+                  className="shrink-0 px-2.5 py-1 rounded-lg text-xs font-medium bg-violet-500/20 text-violet-100 border border-violet-400/35 hover:bg-violet-500/30 transition-colors cursor-pointer"
                 >
                   Stop
                 </button>
@@ -159,8 +159,7 @@ export function LiveListeningBar({
             </div>
           </div>
 
-          {/* Animated Sound Waves */}
-          <div className="mt-2 h-6 flex items-center gap-1" aria-hidden="true">
+          <div className="mt-2 h-5 flex items-center gap-1" aria-hidden="true">
             {audioLevels.map((lvl, idx) => {
               const activeHeight = isListening
                 ? Math.max(20, Math.round(lvl * 100))
@@ -174,12 +173,12 @@ export function LiveListeningBar({
                   key={idx}
                   className={`flex-1 rounded-full transition-all duration-100 ${
                     isListening
-                      ? "bg-gradient-to-t from-sky-400 to-fuchsia-400"
+                      ? "bg-sky-400"
                       : isSpeaking
-                      ? "bg-gradient-to-t from-fuchsia-400 to-purple-300 animate-pulse"
+                      ? "bg-violet-400"
                       : isProcessing
-                      ? "bg-purple-400/60 animate-pulse"
-                      : "bg-purple-400/25"
+                      ? "bg-violet-400/50"
+                      : "bg-white/[0.1]"
                   }`}
                   style={{ height: `${activeHeight}%` }}
                 />
@@ -190,18 +189,18 @@ export function LiveListeningBar({
       </div>
 
       {interimTranscript && (
-        <p className="mt-2.5 text-xs sm:text-sm text-sky-200 italic truncate">
+        <p className="mt-2.5 text-xs text-sky-300 italic truncate">
           “{interimTranscript}”
         </p>
       )}
       {micError && (
         <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-rose-500/10 border border-rose-400/25 px-3 py-2">
-          <p className="text-xs text-rose-200/95 leading-relaxed">{micError}</p>
+          <p className="text-xs text-rose-200 leading-relaxed">{micError}</p>
           {onOpenPermissions && (
             <button
               type="button"
               onClick={onOpenPermissions}
-              className="shrink-0 min-h-[34px] px-3 rounded-lg bg-violet-500/25 border border-violet-300/45 text-[11px] font-semibold text-white cursor-pointer"
+              className="shrink-0 min-h-[34px] px-3 rounded-lg bg-violet-600/30 border border-violet-400/40 text-[11px] font-semibold text-white cursor-pointer"
             >
               পারমিশন চেক করুন →
             </button>
@@ -212,7 +211,7 @@ export function LiveListeningBar({
         <button
           type="button"
           onClick={onOpenChat}
-          className="mt-2.5 w-full text-left text-xs sm:text-sm text-purple-100/85 hover:text-white line-clamp-2 cursor-pointer"
+          className="mt-2.5 w-full text-left text-xs text-slate-300 hover:text-white line-clamp-2 cursor-pointer"
         >
           {lastReplyPreview}
         </button>

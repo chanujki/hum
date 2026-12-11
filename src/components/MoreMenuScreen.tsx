@@ -6,6 +6,7 @@ import {
   Info,
   Languages,
   Smartphone,
+  StickyNote,
   Wand2,
 } from "lucide-react";
 import type { AppScreen } from "../types/humu";
@@ -41,6 +42,13 @@ const MORE_ITEMS: Array<{
     subtitle: "Draft emails, code, summaries & creative writing",
     icon: Wand2,
     accent: "from-fuchsia-500/40 to-indigo-600/40 border-purple-400/45 text-purple-200",
+  },
+  {
+    screen: "notes",
+    title: "Smart Notes & Tasks",
+    subtitle: "Daily notes, checklists & AI day planner",
+    icon: StickyNote,
+    accent: "from-violet-500/40 to-fuchsia-600/40 border-violet-400/45 text-violet-200",
   },
   {
     screen: "phone_control",

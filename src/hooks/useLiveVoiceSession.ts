@@ -5,6 +5,7 @@ import type {
   LiveVoicePhase,
   UserSettings,
 } from "../types/humu";
+import { resolveLiveWsUrl } from "../services/api";
 import { explainDeviceError } from "../utils/diagnostics";
 
 interface UseLiveVoiceOptions {
@@ -99,12 +100,20 @@ export function useLiveVoiceSession({
   const wsRef = useRef<WebSocket | null>(null);
   const inputCtxRef = useRef<AudioContext | null>(null);
   const outputCtxRef = useRef<AudioContext | null>(null);
+  const outputGainRef = useRef<GainNode | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const processorRef = useRef<ScriptProcessorNode | null>(null);
   const sourceNodeRef = useRef<MediaStreamAudioSourceNode | null>(null);
   const nextStartTimeRef = useRef(0);
   const activePlaybackNodesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
+
+  const outputVolume = Math.max(0.1, Math.min(1, settings.voiceVolume ?? 0.9));
+  useEffect(() => {
+    if (outputGainRef.current && outputCtxRef.current && outputCtxRef.current.state !== "closed") {
+      outputGainRef.current.gain.setValueAtTime(outputVolume, outputCtxRef.current.currentTime);
+    }
+  }, [outputVolume]);
 
   const isMutedRef = useRef(false);
   const phaseRef = useRef<LiveVoicePhase>("idle");
@@ -163,7 +172,11 @@ export function useLiveVoiceSession({
 
       const source = ctx.createBufferSource();
       source.buffer = audioBuffer;
-      source.connect(ctx.destination);
+      if (outputGainRef.current) {
+        source.connect(outputGainRef.current);
+      } else {
+        source.connect(ctx.destination);
+      }
 
       const startAt = Math.max(ctx.currentTime + 0.02, nextStartTimeRef.current);
       nextStartTimeRef.current = startAt + audioBuffer.duration;
@@ -214,6 +227,15 @@ export function useLiveVoiceSession({
     if (inputCtxRef.current && inputCtxRef.current.state !== "closed") {
       inputCtxRef.current.close().catch(() => undefined);
       inputCtxRef.current = null;
+    }
+
+    if (outputGainRef.current) {
+      try {
+        outputGainRef.current.disconnect();
+      } catch {
+        // Ignore
+      }
+      outputGainRef.current = null;
     }
 
     if (outputCtxRef.current && outputCtxRef.current.state !== "closed") {
@@ -311,6 +333,11 @@ export function useLiveVoiceSession({
         inputCtxRef.current = inputCtx;
         outputCtxRef.current = outputCtx;
 
+        const gainNode = outputCtx.createGain();
+        gainNode.gain.value = Math.max(0.1, Math.min(1, settings.voiceVolume ?? 0.9));
+        gainNode.connect(outputCtx.destination);
+        outputGainRef.current = gainNode;
+
         if (inputCtx.state === "suspended") await inputCtx.resume();
         if (outputCtx.state === "suspended") await outputCtx.resume();
 
@@ -318,7 +345,7 @@ export function useLiveVoiceSession({
         const silent = outputCtx.createBuffer(1, 1, 24000);
         const sSrc = outputCtx.createBufferSource();
         sSrc.buffer = silent;
-        sSrc.connect(outputCtx.destination);
+        sSrc.connect(gainNode);
         sSrc.start(0);
 
         if (!navigator.onLine) {
@@ -357,8 +384,7 @@ export function useLiveVoiceSession({
           }
         }
 
-        const protocol = window.location.protocol === "https:" ? "wss" : "ws";
-        const ws = new WebSocket(`${protocol}://${window.location.host}/api/live`);
+        const ws = new WebSocket(resolveLiveWsUrl());
         wsRef.current = ws;
 
         ws.onopen = () => {
@@ -367,9 +393,13 @@ export function useLiveVoiceSession({
               type: "start",
               config: {
                 userName: settings.userName,
+                personalMemory: settings.personalMemory,
                 language: settings.language,
                 speechLang: settings.speechLang,
                 voiceName: settings.humuVoiceId || "Sulafat",
+                personality: settings.personality || "friendly",
+                liveVoiceModel: settings.liveVoiceModel || "auto",
+                brainModel: settings.brainModel || "auto",
                 weatherSummary,
                 ownerFacebookUrl: settings.ownerFacebookUrl,
                 contacts: (settings.contacts || []).map((c) => ({
@@ -516,13 +546,18 @@ export function useLiveVoiceSession({
       clearScheduledAudio,
       schedulePcm24Chunk,
       setPhaseSafe,
+      settings.brainModel,
       settings.contacts,
       settings.humuVoiceId,
       settings.keepScreenAwake,
       settings.language,
+      settings.liveVoiceModel,
       settings.ownerFacebookUrl,
+      settings.personalMemory,
+      settings.personality,
       settings.speechLang,
       settings.userName,
+      settings.voiceVolume,
       weatherSummary,
     ]
   );

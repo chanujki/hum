@@ -10,6 +10,7 @@ export type AppScreen =
   | "translator"
   | "forge"
   | "phone_control"
+  | "notes"
   | "history"
   | "help"
   | "about";
@@ -91,6 +92,7 @@ export interface NotificationItem {
 
 export interface UserSettings {
   userName: string;
+  personalMemory?: string;
   avatarId: AvatarPresetId;
   customAvatarDataUrl: string;
   wallpaperId: WallpaperPresetId;
@@ -104,14 +106,22 @@ export interface UserSettings {
   tempUnit: "C" | "F";
   voiceRate: number;
   voicePitch: number;
+  voiceVolume?: number;
   selectedVoiceName: string;
   humuVoiceId?: string;
+  personality?: "friendly" | "sweet" | "playful" | "professional";
   aiResponseDepth?: "fast" | "balanced" | "deep";
+  liveVoiceModel?: "auto" | "standard";
+  brainModel?: "auto" | "lite";
+  listenOnOpen?: boolean;
+  wakeWordEnabled?: boolean;
   keepScreenAwake?: boolean;
   autoSpeakReplies: boolean;
   jarvisConfirmSensitive: boolean;
   notificationReadAllowed: boolean;
   ownerFacebookUrl?: string;
+  backendServerUrl?: string;
+  autoQuotaBackup?: boolean;
   manualWeatherCity?: {
     label: string;
     latitude: number;
@@ -159,5 +169,13 @@ export type LiveVoicePhase =
 export interface LiveToolAction {
   name: string;
   args: Record<string, unknown>;
+}
+
+export interface SmartNoteItem {
+  id: string;
+  title: string;
+  content: string;
+  done: boolean;
+  createdAt: string;
 }
 

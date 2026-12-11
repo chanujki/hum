@@ -251,6 +251,9 @@ export function JarvisScreen({
       const res = await sendJarvisCommand({
         command: clean,
         userName: settings.userName,
+        personality: settings.personality,
+        brainModel: settings.brainModel,
+        personalMemory: settings.personalMemory,
         notificationPermissionGranted: settings.notificationReadAllowed,
         weatherSummary: weather
           ? `${weather.location}: ${weather.temperatureC}°C, ${weather.condition}`

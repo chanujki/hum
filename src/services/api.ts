@@ -1,5 +1,73 @@
 import type { ChatMessage, ChatSource, JarvisResponse, WeatherData } from "../types/humu";
 
+let configuredBackendUrl = "";
+
+export function normalizeBackendUrl(raw?: string): string {
+  const trimmed = (raw || "").trim();
+  if (!trimmed) return "";
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return "";
+    }
+    return parsed.origin + parsed.pathname.replace(/\/+$/, "");
+  } catch {
+    return "";
+  }
+}
+
+export function setConfiguredBackendUrl(raw?: string) {
+  configuredBackendUrl = normalizeBackendUrl(raw);
+}
+
+export function resolveApiUrl(path: string): string {
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  if (configuredBackendUrl) {
+    return `${configuredBackendUrl}${normalizedPath}`;
+  }
+  return normalizedPath;
+}
+
+export function resolveLiveWsUrl(): string {
+  if (configuredBackendUrl) {
+    const url = new URL(configuredBackendUrl);
+    const wsProto = url.protocol === "https:" ? "wss:" : "ws:";
+    const basePath = url.pathname.replace(/\/+$/, "");
+    return `${wsProto}//${url.host}${basePath}/api/live`;
+  }
+  const protocol = window.location.protocol === "https:" ? "wss" : "ws";
+  return `${protocol}://${window.location.host}/api/live`;
+}
+
+export async function checkBackendHealth(customUrl?: string): Promise<{
+  ok: boolean;
+  service?: string;
+  timestamp?: string;
+}> {
+  const override = normalizeBackendUrl(customUrl);
+  const endpoint = override ? `${override}/api/health` : resolveApiUrl("/api/health");
+  const res = await fetch(endpoint, { method: "GET" });
+  const data = await res.json();
+  if (!res.ok || !data?.ok) {
+    throw new Error(data?.error || "ব্যাকএন্ড সার্ভারের সাথে সংযোগ পাওয়া যায়নি।");
+  }
+  return data;
+}
+
+export async function checkAvailableModels(): Promise<{
+  ok: boolean;
+  brainModel: { id: string; status: "ready" | "fallback" | "error"; detail: string };
+  liveVoiceModel: { id: string; status: "ready" | "error"; detail: string };
+  naturalTtsModel: { id: string; status: "ready" | "error"; detail: string };
+}> {
+  const res = await fetch(resolveApiUrl("/api/models/check"), { method: "GET" });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data?.error || "মডেল পরীক্ষা করা যায়নি।");
+  }
+  return data;
+}
+
 export async function fetchLiveWeather(params?: {
   lat?: number;
   lon?: number;
@@ -13,7 +81,7 @@ export async function fetchLiveWeather(params?: {
   if (params?.location) {
     qs.set("location", params.location);
   }
-  const res = await fetch(`/api/weather?${qs.toString()}`);
+  const res = await fetch(resolveApiUrl(`/api/weather?${qs.toString()}`));
   const data = await res.json();
   if (!res.ok) {
     throw new Error(data.error || "Unable to load live weather.");
@@ -24,7 +92,7 @@ export async function fetchLiveWeather(params?: {
 export async function searchWeatherCities(query: string): Promise<
   Array<{ id: number; name: string; label: string; latitude: number; longitude: number }>
 > {
-  const res = await fetch(`/api/weather/search?q=${encodeURIComponent(query)}`);
+  const res = await fetch(resolveApiUrl(`/api/weather/search?q=${encodeURIComponent(query)}`));
   const data = await res.json();
   if (!res.ok) {
     throw new Error(data.error || "City search failed.");
@@ -38,12 +106,15 @@ export async function sendChatMessage(payload: {
   imageMimeType?: string;
   history?: ChatMessage[];
   userName?: string;
+  personalMemory?: string;
   language?: "auto" | "en" | "bn";
+  personality?: "friendly" | "sweet" | "playful" | "professional";
   aiResponseDepth?: "fast" | "balanced" | "deep";
+  brainModel?: "auto" | "lite";
   useSearch?: boolean;
   voiceMode?: boolean;
 }): Promise<{ reply: string; sources: ChatSource[] }> {
-  const res = await fetch("/api/chat", {
+  const res = await fetch(resolveApiUrl("/api/chat"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -61,12 +132,15 @@ export async function sendChatMessage(payload: {
 export async function sendJarvisCommand(payload: {
   command: string;
   userName?: string;
+  personalMemory?: string;
+  personality?: "friendly" | "sweet" | "playful" | "professional";
+  brainModel?: "auto" | "lite";
   notificationPermissionGranted?: boolean;
   weatherSummary?: string;
   ownerFacebookUrl?: string;
   contacts?: Array<{ name: string; phone: string }>;
 }): Promise<JarvisResponse> {
-  const res = await fetch("/api/jarvis", {
+  const res = await fetch(resolveApiUrl("/api/jarvis"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -84,7 +158,7 @@ export async function fetchProactiveCheckIn(payload: {
   localTime?: string;
   weatherSummary?: string;
 }): Promise<{ message: string; lang: "bn" | "en" }> {
-  const res = await fetch("/api/checkin", {
+  const res = await fetch(resolveApiUrl("/api/checkin"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -100,7 +174,7 @@ export async function searchInternet(payload: {
   query: string;
   language?: string;
 }): Promise<{ answer: string; sources: ChatSource[] }> {
-  const res = await fetch("/api/search", {
+  const res = await fetch(resolveApiUrl("/api/search"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -122,7 +196,7 @@ export async function translateText(payload: {
   pronunciationGuide?: string;
   culturalNote?: string;
 }> {
-  const res = await fetch("/api/translate", {
+  const res = await fetch(resolveApiUrl("/api/translate"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -140,7 +214,7 @@ export async function generateForgeOutput(payload: {
   tone: string;
   language: string;
 }): Promise<{ output: string }> {
-  const res = await fetch("/api/forge", {
+  const res = await fetch(resolveApiUrl("/api/forge"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -157,7 +231,7 @@ export async function generateSpeechAudio(payload: {
   lang?: "bn" | "en";
   voiceName?: string;
 }): Promise<{ audioBase64: string; mimeType: string }> {
-  const res = await fetch("/api/tts", {
+  const res = await fetch(resolveApiUrl("/api/tts"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -174,7 +248,7 @@ export async function transcribeAudio(payload: {
   mimeType: string;
   langHint?: string;
 }): Promise<{ transcript: string }> {
-  const res = await fetch("/api/transcribe", {
+  const res = await fetch(resolveApiUrl("/api/transcribe"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),

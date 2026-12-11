@@ -8,6 +8,7 @@ import {
   ImagePlus,
   Mic,
   MicOff,
+  RotateCcw,
   Send,
   Trash2,
   Volume2,
@@ -104,8 +105,11 @@ export function ChatScreen({
         imageMimeType: currentImage?.mimeType,
         history: messages,
         userName: settings.userName,
+        personalMemory: settings.personalMemory,
         language: settings.language,
+        personality: settings.personality,
         aiResponseDepth: settings.aiResponseDepth,
+        brainModel: settings.brainModel,
         useSearch: useWebSearch,
       });
 
@@ -161,6 +165,47 @@ export function ChatScreen({
     }
   };
 
+  const handleRegenerateLast = async () => {
+    if (loading || messages.length === 0) return;
+    const lastUserIdx = [...messages].reverse().findIndex((m) => m.role === "user");
+    if (lastUserIdx === -1) return;
+    const actualUserIdx = messages.length - 1 - lastUserIdx;
+    const targetUserMsg = messages[actualUserIdx];
+    const priorHistory = messages.slice(0, actualUserIdx);
+    const trimmed = messages.slice(0, actualUserIdx + 1);
+    setMessages(trimmed);
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await sendChatMessage({
+        message: targetUserMsg.text,
+        imageBase64: targetUserMsg.imageUrl,
+        imageMimeType: targetUserMsg.imageUrl ? "image/jpeg" : undefined,
+        history: priorHistory,
+        userName: settings.userName,
+        personalMemory: settings.personalMemory,
+        language: settings.language,
+        personality: settings.personality,
+        aiResponseDepth: settings.aiResponseDepth,
+        brainModel: settings.brainModel,
+        useSearch: useWebSearch,
+      });
+      const assistantMsg: ChatMessage = {
+        id: `${Date.now()}-a`,
+        role: "assistant",
+        text: res.reply,
+        sources: res.sources,
+        timestamp: new Date().toISOString(),
+        mode: "chat",
+      };
+      setMessages((prev) => [...prev, assistantMsg]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to regenerate.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="max-w-4xl mx-auto px-4 pt-3 pb-24 flex flex-col min-h-[calc(100dvh-5rem)]">
       {/* Top Toolbar */}
@@ -213,9 +258,10 @@ export function ChatScreen({
             </p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               {[
-                "Summarize today's tech headlines",
+                "আজকে আমার দিনটা কীভাবে গুছিয়ে শুরু করব?",
                 "বাংলায় একটি সুন্দর অনুপ্রেরণামূলক বার্তা লিখো",
-                "Help me plan a productive day",
+                "Summarize today's tech headlines",
+                "কোনো কঠিন বিষয় সহজ করে বুঝিয়ে দাও",
               ].map((suggestion) => (
                 <button
                   key={suggestion}
@@ -229,7 +275,7 @@ export function ChatScreen({
             </div>
           </div>
         ) : (
-          messages.map((msg) => (
+          messages.map((msg, msgIdx) => (
             <div
               key={msg.id}
               className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
@@ -274,7 +320,7 @@ export function ChatScreen({
                 )}
 
                 {msg.role === "assistant" && (
-                  <div className="mt-2.5 flex items-center gap-2 pt-2 border-t border-purple-400/15">
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2 pt-2 border-t border-purple-400/15">
                     <button
                       type="button"
                       onClick={() => onSpeak(msg.text)}
@@ -302,6 +348,16 @@ export function ChatScreen({
                         </>
                       )}
                     </button>
+                    {msgIdx === messages.length - 1 && !loading && (
+                      <button
+                        type="button"
+                        onClick={handleRegenerateLast}
+                        className="min-h-[34px] px-2.5 py-1 rounded-lg text-xs text-violet-200 hover:text-white hover:bg-violet-500/20 flex items-center gap-1 transition-colors cursor-pointer"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>আবার বলো</span>
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
