@@ -1,6 +1,25 @@
 import type { ChatMessage, ChatSource, JarvisResponse, WeatherData } from "../types/humu";
 
 let configuredBackendUrl = "";
+const envDefaultBackendUrl = normalizeBackendUrl(
+  typeof import.meta !== "undefined" ? import.meta.env?.VITE_API_BASE_URL : ""
+);
+
+function isNativeAppContext(): boolean {
+  if (typeof window === "undefined") return false;
+  const w = window as unknown as {
+    Capacitor?: { isNativePlatform?: () => boolean };
+  };
+  if (w.Capacitor?.isNativePlatform?.()) return true;
+  if (window.location.protocol === "capacitor:") return true;
+  return window.location.hostname === "localhost" && !window.location.port;
+}
+
+function getActiveBackendBaseUrl(): string {
+  if (configuredBackendUrl) return configuredBackendUrl;
+  if (envDefaultBackendUrl && isNativeAppContext()) return envDefaultBackendUrl;
+  return "";
+}
 
 export function normalizeBackendUrl(raw?: string): string {
   const trimmed = (raw || "").trim();
@@ -22,15 +41,17 @@ export function setConfiguredBackendUrl(raw?: string) {
 
 export function resolveApiUrl(path: string): string {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-  if (configuredBackendUrl) {
-    return `${configuredBackendUrl}${normalizedPath}`;
+  const baseUrl = getActiveBackendBaseUrl();
+  if (baseUrl) {
+    return `${baseUrl}${normalizedPath}`;
   }
   return normalizedPath;
 }
 
 export function resolveLiveWsUrl(): string {
-  if (configuredBackendUrl) {
-    const url = new URL(configuredBackendUrl);
+  const baseUrl = getActiveBackendBaseUrl();
+  if (baseUrl) {
+    const url = new URL(baseUrl);
     const wsProto = url.protocol === "https:" ? "wss:" : "ws:";
     const basePath = url.pathname.replace(/\/+$/, "");
     return `${wsProto}//${url.host}${basePath}/api/live`;

@@ -1,0 +1,14 @@
+{
+  "appId": "com.rakibmahmud.humuai",
+  "appName": "HUMU AI",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https",
+    "allowNavigation": ["*"]
+  },
+  "android": {
+    "allowMixedContent": true,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  }
+}
