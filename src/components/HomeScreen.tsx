@@ -56,6 +56,7 @@ interface HomeScreenProps {
   onAvatarTap: () => void;
   onQuickAsk: (text: string) => void;
   onOpenPermissions?: () => void;
+  onOpenApiConnection?: () => void;
   pendingNotesCount?: number;
   onDailyBriefing?: () => void;
   briefingLoading?: boolean;
@@ -110,6 +111,7 @@ export function HomeScreen({
   onAvatarTap,
   onQuickAsk,
   onOpenPermissions,
+  onOpenApiConnection,
   pendingNotesCount = 0,
   onDailyBriefing,
   briefingLoading = false,
@@ -433,6 +435,7 @@ export function HomeScreen({
             onStopSpeaking={onStopSpeaking}
             onOpenChat={() => onNavigate("chat")}
             onOpenPermissions={onOpenPermissions}
+            onOpenApiConnection={onOpenApiConnection}
           />
         </div>
       </div>

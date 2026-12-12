@@ -8,6 +8,10 @@ import {
   ActionDispatchModal,
   type PendingActionDraft,
 } from "./components/ActionDispatchModal";
+import {
+  ApiConnectionModal,
+  type ApiConnectionStatus,
+} from "./components/ApiConnectionModal";
 import { BottomNavBar } from "./components/BottomNavBar";
 import { CameraScreen } from "./components/CameraScreen";
 import { ChatScreen } from "./components/ChatScreen";
@@ -37,6 +41,7 @@ import { useLiveVoiceSession } from "./hooks/useLiveVoiceSession";
 import { useLocalStorage } from "./hooks/useLocalStorage";
 import { useSpeechAssistant } from "./hooks/useSpeechAssistant";
 import {
+  checkBackendHealth,
   fetchProactiveCheckIn,
   sendChatMessage,
   sendJarvisCommand,
@@ -152,9 +157,33 @@ export default function App() {
     "humu_ai_settings_v1",
     DEFAULT_SETTINGS
   );
+  const [apiHubOpen, setApiHubOpen] = useState(false);
+  const [apiStatus, setApiStatus] = useState<ApiConnectionStatus>("checking");
+  const [apiLastError, setApiLastError] = useState<string | null>(null);
+
   setConfiguredBackendUrl(settings.backendServerUrl);
   useEffect(() => {
     setConfiguredBackendUrl(settings.backendServerUrl);
+    let cancelled = false;
+    setApiStatus("checking");
+    checkBackendHealth(settings.backendServerUrl || undefined)
+      .then(() => {
+        if (!cancelled) {
+          setApiStatus("connected");
+          setApiLastError(null);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setApiStatus("offline");
+          setApiLastError(
+            err instanceof Error ? err.message : "সার্ভারের সাথে সংযোগ পাওয়া যায়নি।"
+          );
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [settings.backendServerUrl]);
   const [chatMessages, setChatMessages] = useLocalStorage<ChatMessage[]>(
     "humu_ai_chat_v1",
@@ -849,6 +878,19 @@ export default function App() {
     }, 90);
   }, [liveVoice, speech]);
 
+  const switchToRestVoiceMode = useCallback(() => {
+    if (liveVoice.isOpen) {
+      liveVoice.stopLiveSession();
+    }
+    setScreen("voice");
+    window.setTimeout(() => {
+      userStoppedRef.current = false;
+      speech.startListening((transcript) => handleVoiceQueryRef.current(transcript), {
+        langOverride: settings.speechLang || "bn-BD",
+      });
+    }, 120);
+  }, [liveVoice, settings.speechLang, speech]);
+
   const logoAvatarSrc =
     settings.avatarId === "custom" && settings.customAvatarDataUrl
       ? settings.customAvatarDataUrl
@@ -867,6 +909,8 @@ export default function App() {
         <Header
           currentScreen={screen}
           avatarSrc={logoAvatarSrc}
+          apiStatus={apiStatus}
+          onOpenApiConnection={() => setApiHubOpen(true)}
           onOpenMenu={() => setDrawerOpen(true)}
           onOpenSettings={() => handleNavigate("settings")}
           onOpenMore={() => handleNavigate("more")}
@@ -984,6 +1028,7 @@ export default function App() {
               onAvatarTap={() => launchRealTimeLiveVoice()}
               onQuickAsk={handleHomeQuickAsk}
               onOpenPermissions={openPermissionsHub}
+              onOpenApiConnection={() => setApiHubOpen(true)}
               pendingNotesCount={notes.filter((n) => !n.done).length}
               onDailyBriefing={handleDailyBriefing}
               briefingLoading={briefingLoading}
@@ -1031,6 +1076,7 @@ export default function App() {
               onQuickPrompt={(q) => handleVoiceQuery(q)}
               onOpenLiveOrb={() => launchRealTimeLiveVoice()}
               onOpenPermissions={openPermissionsHub}
+              onOpenApiConnection={() => setApiHubOpen(true)}
             />
           )}
 
@@ -1183,6 +1229,7 @@ export default function App() {
         phase={liveVoice.phase}
         isMuted={liveVoice.isMuted}
         errorMessage={liveVoice.errorMessage}
+        errorKind={liveVoice.errorKind}
         userTranscript={liveVoice.userTranscript}
         assistantTranscript={liveVoice.assistantTranscript}
         audioLevel={liveVoice.audioLevel}
@@ -1193,6 +1240,24 @@ export default function App() {
         onInterrupt={liveVoice.interruptPlayback}
         onRetry={() => launchRealTimeLiveVoice()}
         onOpenPermissions={openPermissionsHub}
+        onOpenApiConnection={() => setApiHubOpen(true)}
+        onSwitchToRestVoice={switchToRestVoiceMode}
+      />
+
+      {/* In-App API Connection Control Hub */}
+      <ApiConnectionModal
+        open={apiHubOpen}
+        apiStatus={apiStatus}
+        lastError={apiLastError}
+        settings={settings}
+        setSettings={setSettings}
+        onStatusChange={(nextStatus, err) => {
+          setApiStatus(nextStatus);
+          if (err !== undefined) setApiLastError(err);
+        }}
+        onClose={() => setApiHubOpen(false)}
+        onReconnectVoice={liveVoice.isOpen ? () => launchRealTimeLiveVoice() : undefined}
+        onSwitchToRestVoice={liveVoice.isOpen ? switchToRestVoiceMode : undefined}
       />
 
       {/* Real Call (tel:) & SMS Composer (sms:) Modal */}

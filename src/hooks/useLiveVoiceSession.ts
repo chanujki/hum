@@ -5,7 +5,12 @@ import type {
   LiveVoicePhase,
   UserSettings,
 } from "../types/humu";
-import { resolveLiveWsUrl } from "../services/api";
+import {
+  checkBackendHealth,
+  getActiveBackendBaseUrl,
+  isNativeAppContext,
+  resolveLiveWsUrl,
+} from "../services/api";
 import { explainDeviceError } from "../utils/diagnostics";
 
 interface UseLiveVoiceOptions {
@@ -93,6 +98,7 @@ export function useLiveVoiceSession({
   const [phase, setPhase] = useState<LiveVoicePhase>("idle");
   const [isMuted, setIsMuted] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorKind, setErrorKind] = useState<"permission" | "connection" | null>(null);
   const [userTranscript, setUserTranscript] = useState("");
   const [assistantTranscript, setAssistantTranscript] = useState("");
   const [audioLevel, setAudioLevel] = useState(0);
@@ -268,6 +274,7 @@ export function useLiveVoiceSession({
     isMutedRef.current = false;
     setPhaseSafe("idle");
     setErrorMessage(null);
+    setErrorKind(null);
   }, [cleanupHardwareAndWs, setPhaseSafe]);
 
   const toggleMute = useCallback(() => {
@@ -305,6 +312,7 @@ export function useLiveVoiceSession({
       setIsMuted(false);
       isMutedRef.current = false;
       setErrorMessage(null);
+      setErrorKind(null);
       setUserTranscript(options?.initialText || "");
       setAssistantTranscript("");
       userTranscriptAccRef.current = options?.initialText || "";
@@ -382,6 +390,16 @@ export function useLiveVoiceSession({
           } catch {
             // Wake Lock optional on unsupported browsers
           }
+        }
+
+        if (isNativeAppContext() && !getActiveBackendBaseUrl()) {
+          setErrorKind("connection");
+          setErrorMessage(
+            "অ্যাপে কোনো API সার্ভার Active করা নেই। নিচের 'API Connection' বাটনে ট্যাপ করে সার্ভার চালু করুন অথবা 'Voice Mode' ব্যবহার করুন।"
+          );
+          setPhaseSafe("error");
+          cleanupHardwareAndWs();
+          return;
         }
 
         const ws = new WebSocket(resolveLiveWsUrl());
@@ -506,6 +524,7 @@ export function useLiveVoiceSession({
                 args: data.args || {},
               });
             } else if (data.type === "error") {
+              setErrorKind("connection");
               setErrorMessage(data.error || "Live voice connection error.");
               setPhaseSafe("error");
             } else if (data.type === "closed") {
@@ -518,23 +537,40 @@ export function useLiveVoiceSession({
           }
         };
 
-        ws.onerror = () => {
-          setErrorMessage(
-            "লাইভ ভয়েস সংযোগে সমস্যা হয়েছে। আবার চেষ্টা করুন।"
-          );
+        const diagnoseWsFailure = async () => {
+          setErrorKind("connection");
+          try {
+            await checkBackendHealth();
+            setErrorMessage(
+              "API সার্ভার চালু আছে, তবে এই হোস্টে রিয়েল-টাইম Live Call (WebSocket) সাপোর্ট করছে না। সরাসরি 'Voice Mode' ব্যবহার করুন অথবা Node.js server.js চালান।"
+            );
+          } catch {
+            setErrorMessage(
+              "API সার্ভারের সাথে সংযোগ পাওয়া যাচ্ছে না। নিচের 'API Connection' থেকে সার্ভার পরীক্ষা ও Reconnect করুন।"
+            );
+          }
           setPhaseSafe("error");
+        };
+
+        ws.onerror = () => {
+          if (phaseRef.current === "connecting" || phaseRef.current === "listening") {
+            diagnoseWsFailure();
+          }
         };
 
         ws.onclose = () => {
           if (phaseRef.current === "connecting") {
-            setErrorMessage(
-              "সার্ভারের সাথে রিয়েল-টাইম সংযোগ স্থাপন করা যায়নি।"
-            );
-            setPhaseSafe("error");
+            diagnoseWsFailure();
           }
         };
       } catch (err) {
         const msg = explainDeviceError("live", err);
+        const isPerm =
+          err instanceof Error &&
+          (err.name === "NotAllowedError" ||
+            err.name === "PermissionDeniedError" ||
+            msg.includes("পারমিশন"));
+        setErrorKind(isPerm ? "permission" : "connection");
         setErrorMessage(msg);
         setPhaseSafe("error");
         cleanupHardwareAndWs();
@@ -587,6 +623,7 @@ export function useLiveVoiceSession({
     phase,
     isMuted,
     errorMessage,
+    errorKind,
     userTranscript,
     assistantTranscript,
     audioLevel,

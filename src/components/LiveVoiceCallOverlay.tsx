@@ -1,4 +1,4 @@
-import { ChevronDown, Mic, MicOff, PhoneOff, RotateCcw, Sparkles } from "lucide-react";
+import { ChevronDown, Mic, MicOff, PhoneOff, PlugZap, RotateCcw, Sparkles } from "lucide-react";
 import type { LiveVoicePhase } from "../types/humu";
 
 interface LiveVoiceCallOverlayProps {
@@ -7,6 +7,7 @@ interface LiveVoiceCallOverlayProps {
   phase: LiveVoicePhase;
   isMuted: boolean;
   errorMessage: string | null;
+  errorKind?: "permission" | "connection" | null;
   userTranscript: string;
   assistantTranscript: string;
   audioLevel: number;
@@ -17,6 +18,8 @@ interface LiveVoiceCallOverlayProps {
   onInterrupt: () => void;
   onRetry: () => void;
   onOpenPermissions?: () => void;
+  onOpenApiConnection?: () => void;
+  onSwitchToRestVoice?: () => void;
 }
 
 function HumuCrownCrest({
@@ -123,6 +126,7 @@ export function LiveVoiceCallOverlay({
   phase,
   isMuted,
   errorMessage,
+  errorKind,
   userTranscript,
   assistantTranscript,
   audioLevel,
@@ -133,6 +137,8 @@ export function LiveVoiceCallOverlay({
   onInterrupt,
   onRetry,
   onOpenPermissions,
+  onOpenApiConnection,
+  onSwitchToRestVoice,
 }: LiveVoiceCallOverlayProps) {
   if (!isOpen) return null;
 
@@ -233,10 +239,10 @@ export function LiveVoiceCallOverlay({
     <div
       role="dialog"
       aria-label="HUMU Live Voice Assistant"
-      className="fixed inset-0 z-50 flex flex-col justify-between overflow-hidden"
+      className="fixed inset-0 z-50 flex flex-col justify-between overflow-hidden bg-[#050614]"
       style={{
-        background:
-          "radial-gradient(circle at 50% 42%, rgba(76, 29, 149, 0.24) 0%, rgba(12, 14, 42, 0.96) 55%, #050614 100%)",
+        backgroundImage:
+          "radial-gradient(circle at 50% 42%, rgba(76, 29, 149, 0.32) 0%, rgba(12, 14, 42, 0.96) 55%, #050614 100%)",
       }}
     >
       {/* Subtle starfield speckles */}
@@ -382,25 +388,45 @@ export function LiveVoiceCallOverlay({
         {(userTranscript || assistantTranscript || errorMessage) && (
           <div className="mt-5 w-full max-w-md rounded-2xl px-4 py-3 bg-white/[0.06] border border-purple-400/25 backdrop-blur-md text-left space-y-1.5">
             {errorMessage ? (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-3">
                 <p className="text-xs text-rose-200 leading-relaxed">{errorMessage}</p>
-                <div className="flex items-center gap-2 shrink-0">
-                  {onOpenPermissions && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {errorKind === "permission" && onOpenPermissions && (
                     <button
                       type="button"
                       onClick={onOpenPermissions}
-                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-purple-300/35 text-xs font-semibold text-white cursor-pointer"
+                      className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-purple-300/35 text-xs font-semibold text-white cursor-pointer"
                     >
                       পারমিশন দেখুন
+                    </button>
+                  )}
+                  {onOpenApiConnection && (
+                    <button
+                      type="button"
+                      onClick={onOpenApiConnection}
+                      className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/45 text-xs font-semibold text-emerald-100 flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <PlugZap className="w-3.5 h-3.5" />
+                      <span>API Connection</span>
+                    </button>
+                  )}
+                  {onSwitchToRestVoice && (
+                    <button
+                      type="button"
+                      onClick={onSwitchToRestVoice}
+                      className="min-h-[38px] px-3 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-xs font-semibold text-sky-100 flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Mic className="w-3.5 h-3.5" />
+                      <span>Voice Mode</span>
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={onRetry}
-                    className="min-h-[36px] px-3 py-1.5 rounded-xl bg-purple-600/80 text-xs font-semibold text-white flex items-center gap-1 cursor-pointer"
+                    className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-purple-600/85 hover:bg-purple-500 text-xs font-semibold text-white flex items-center gap-1 cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Retry</span>
+                    <span>Reconnect</span>
                   </button>
                 </div>
               </div>

@@ -18,6 +18,7 @@ interface VoiceScreenProps {
   onQuickPrompt: (prompt: string) => void;
   onOpenLiveOrb?: () => void;
   onOpenPermissions?: () => void;
+  onOpenApiConnection?: () => void;
 }
 
 export function VoiceScreen({
@@ -35,6 +36,7 @@ export function VoiceScreen({
   onQuickPrompt,
   onOpenLiveOrb,
   onOpenPermissions,
+  onOpenApiConnection,
 }: VoiceScreenProps) {
   const [voiceLang, setVoiceLang] = useState<"en-US" | "bn-BD">(
     settings.language === "en" ? "en-US" : settings.speechLang || "bn-BD"
@@ -139,15 +141,26 @@ export function VoiceScreen({
         {micError && (
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-rose-500/10 border border-rose-400/25 px-3 py-2">
             <p className="text-xs text-rose-200 leading-relaxed">{micError}</p>
-            {onOpenPermissions && (
-              <button
-                type="button"
-                onClick={onOpenPermissions}
-                className="shrink-0 min-h-[34px] px-3 rounded-lg bg-violet-500/25 border border-violet-300/45 text-[11px] font-semibold text-white cursor-pointer"
-              >
-                পারমিশন চেক করুন →
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {onOpenApiConnection && (
+                <button
+                  type="button"
+                  onClick={onOpenApiConnection}
+                  className="shrink-0 min-h-[34px] px-3 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-[11px] font-semibold text-emerald-100 cursor-pointer"
+                >
+                  API Connection →
+                </button>
+              )}
+              {onOpenPermissions && (micError.includes("পারমিশন") || micError.toLowerCase().includes("permission")) && (
+                <button
+                  type="button"
+                  onClick={onOpenPermissions}
+                  className="shrink-0 min-h-[34px] px-3 rounded-lg bg-violet-500/25 border border-violet-300/45 text-[11px] font-semibold text-white cursor-pointer"
+                >
+                  পারমিশন চেক করুন →
+                </button>
+              )}
+            </div>
           </div>
         )}
 
