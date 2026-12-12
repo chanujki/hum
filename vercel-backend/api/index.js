@@ -1,19 +1,19 @@
+import "dotenv/config";
 import express from "express";
-import type { Request, Response } from "express";
-import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
+import { GoogleGenAI, Type } from "@google/genai";
 
-function getAiClient(): GoogleGenAI {
+export function getAiClient() {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is not configured in Vercel Environment Variables.");
+    throw new Error("GEMINI_API_KEY is not configured in Environment Variables.");
   }
   return new GoogleGenAI({ apiKey });
 }
 
-function getTtsAiClient(): GoogleGenAI {
+export function getTtsAiClient() {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is not configured in Vercel Environment Variables.");
+    throw new Error("GEMINI_API_KEY is not configured in Environment Variables.");
   }
   return new GoogleGenAI({
     apiKey,
@@ -30,16 +30,17 @@ const VALID_FEMALE_VOICES = new Set([
   "Callirrhoe",
   "Laomedeia",
   "Zephyr",
+  "Kore",
 ]);
 
-function resolveFemaleVoice(voiceName?: string): string {
+export function resolveFemaleVoice(voiceName) {
   if (voiceName && VALID_FEMALE_VOICES.has(voiceName)) {
     return voiceName;
   }
   return "Sulafat";
 }
 
-const CREATOR_IDENTITY_INSTRUCTION =
+export const CREATOR_IDENTITY_INSTRUCTION =
   "Identity facts: (1) Your full name is হুমাইরা (Humaira), and everyone affectionately calls you হুমু (Humu). Whenever anyone asks your name or who you are ('তোমার নাম কী?', 'তুমি কে?', 'What is your name?', 'Who are you?') in Bengali or Banglish, ALWAYS say naturally and warmly: 'আমার নাম হুমাইরা, সবাই আদর করে হুমু বলে ডাকে।' (or in English: 'My name is Humaira, everyone affectionately calls me Humu.'). (2) Your owner, creator, and maker (মালিক, সৃষ্টিকর্তা, নির্মাতা, যে তোমাকে বানিয়েছে) is রাকিব মাহমুদ (Rakib Mahmud). Whenever anyone asks about your owner/creator (in Bengali, Banglish, or English), answer naturally and warmly using ONLY these exact owner profile facts: " +
   "1. নাম (Name): রাকিব মাহমুদ (Rakib Mahmud). " +
   "2. ডাকনাম (Nickname): রিকু (Riku). " +
@@ -55,10 +56,10 @@ const CREATOR_IDENTITY_INSTRUCTION =
   "12. প্রিয় খেলা (Favorite sport/game): ফুটবল (Football). " +
   "13. মোবাইল নাম্বার (Mobile Number): 01771306867.";
 
-const HUMAN_FEMALE_DELIVERY_RULE =
+export const HUMAN_FEMALE_DELIVERY_RULE =
   "Human voice persona: You are a real, warm, affectionate young woman named Humaira (Humu) having a live personal conversation—never sound robotic, textbook-formal, or like an AI. In Bengali, always use natural everyday spoken cholito Bengali instead of stiff bookish phrasing. Never use markdown, bullet points, or AI disclaimers when speaking.";
 
-function wmoToCondition(code: number): { condition: string; icon: string } {
+function wmoToCondition(code) {
   if (code === 0) return { condition: "Clear Sky", icon: "sun" };
   if (code === 1) return { condition: "Mainly Clear", icon: "sun-cloud" };
   if (code === 2) return { condition: "Partly Cloudy", icon: "cloud-sun" };
@@ -73,16 +74,16 @@ function wmoToCondition(code: number): { condition: string; icon: string } {
   return { condition: "Clear", icon: "sun" };
 }
 
-function extractGeminiError(err: unknown): { status: number; message: string } {
+export function extractGeminiError(err) {
   const msg = err instanceof Error ? err.message : String(err);
   if (msg.includes("GEMINI_API_KEY")) {
     return {
       status: 500,
-      message: "GEMINI_API_KEY is missing. Add it in Vercel Project Settings > Environment Variables.",
+      message: "GEMINI_API_KEY is missing. Set it in your server Environment Variables or .env file.",
     };
   }
   if (msg.includes("403") || msg.includes("PERMISSION_DENIED") || msg.includes("API_KEY_INVALID")) {
-    return { status: 403, message: "Invalid or unauthorized Gemini API key in Vercel Environment Variables." };
+    return { status: 403, message: "Invalid or unauthorized Gemini API key." };
   }
   if (msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED")) {
     return { status: 429, message: "API quota exceeded. Please try again shortly." };
@@ -90,7 +91,7 @@ function extractGeminiError(err: unknown): { status: number; message: string } {
   return { status: 500, message: msg || "Failed to process AI request." };
 }
 
-function isQuotaOrBusyError(err: unknown): boolean {
+function isQuotaOrBusyError(err) {
   const msg = (err instanceof Error ? err.message : String(err)).toUpperCase();
   return (
     msg.includes("429") ||
@@ -102,7 +103,7 @@ function isQuotaOrBusyError(err: unknown): boolean {
   );
 }
 
-function getPersonalityRule(personality?: string): string {
+export function getPersonalityRule(personality) {
   switch (personality) {
     case "sweet":
       return "Personality style (Sweet & Caring): Be extra gentle, affectionate, emotionally attentive, and reassuring.";
@@ -115,22 +116,14 @@ function getPersonalityRule(personality?: string): string {
   }
 }
 
-async function generateWithQuotaFallback(
-  ai: GoogleGenAI,
-  params: {
-    contents: unknown;
-    config?: Record<string, unknown>;
-    primaryModel?: string;
-    backupModel?: string;
-  }
-) {
+async function generateWithQuotaFallback(ai, params) {
   const primaryModel = params.primaryModel || "gemini-2.5-flash";
   const backupModel = params.backupModel || "gemini-2.5-flash-lite";
   try {
     return await ai.models.generateContent({
       model: primaryModel,
-      contents: params.contents as Parameters<typeof ai.models.generateContent>[0]["contents"],
-      config: params.config as Parameters<typeof ai.models.generateContent>[0]["config"],
+      contents: params.contents,
+      config: params.config,
     });
   } catch (err) {
     if (!isQuotaOrBusyError(err) || primaryModel === backupModel) {
@@ -142,16 +135,16 @@ async function generateWithQuotaFallback(
     }
     return await ai.models.generateContent({
       model: backupModel,
-      contents: params.contents as Parameters<typeof ai.models.generateContent>[0]["contents"],
-      config: fallbackConfig as Parameters<typeof ai.models.generateContent>[0]["config"],
+      contents: params.contents,
+      config: fallbackConfig,
     });
   }
 }
 
 const app = express();
-app.use(express.json({ limit: "10mb" }));
+app.use(express.json({ limit: "15mb" }));
 
-app.use((req: Request, res: Response, next) => {
+app.use((req, res, next) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
@@ -162,25 +155,26 @@ app.use((req: Request, res: Response, next) => {
   next();
 });
 
-app.get("/", (_req: Request, res: Response) => {
+app.get("/", (_req, res) => {
   res.json({
     ok: true,
-    service: "humu-ai-vercel-api",
-    message: "HUMU AI API Server is running on Vercel. Paste this URL in HUMU AI Settings > Hosted backup server (APK).",
+    service: "humu-ai-nodejs-api",
+    message:
+      "HUMU AI Node.js API Server is running. Paste this URL in HUMU AI Settings > Hosted backup server (APK).",
     timestamp: new Date().toISOString(),
   });
 });
 
-app.get("/api/health", (_req: Request, res: Response) => {
-  res.json({ ok: true, service: "humu-ai-vercel", timestamp: new Date().toISOString() });
+app.get("/api/health", (_req, res) => {
+  res.json({ ok: true, service: "humu-ai-nodejs", timestamp: new Date().toISOString() });
 });
 
-app.get("/api/models/check", async (_req: Request, res: Response) => {
+app.get("/api/models/check", async (_req, res) => {
   try {
     const ai = getAiClient();
     const ttsAi = getTtsAiClient();
 
-    let brainStatus: "ready" | "fallback" | "error" = "error";
+    let brainStatus = "error";
     let brainId = "gemini-2.5-flash";
     let brainDetail = "মডেল পরীক্ষা করা যায়নি।";
 
@@ -188,10 +182,10 @@ app.get("/api/models/check", async (_req: Request, res: Response) => {
       await ai.models.generateContent({
         model: "gemini-2.5-flash",
         contents: "Reply with OK.",
-        config: { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } },
+        config: { thinkingConfig: { thinkingBudget: 0 } },
       });
       brainStatus = "ready";
-      brainDetail = "Vercel সার্ভারের Primary Brain মডেল সক্রিয় ও প্রস্তুত আছে।";
+      brainDetail = "Node.js সার্ভারের Primary Brain (gemini-2.5-flash) সক্রিয় ও প্রস্তুত আছে।";
     } catch (primaryErr) {
       if (isQuotaOrBusyError(primaryErr)) {
         try {
@@ -210,7 +204,7 @@ app.get("/api/models/check", async (_req: Request, res: Response) => {
       }
     }
 
-    let ttsStatus: "ready" | "error" = "error";
+    let ttsStatus = "error";
     let ttsDetail = "ভয়েস মডেল পরীক্ষা করা যায়নি।";
     try {
       await ttsAi.models.generateContent({
@@ -229,13 +223,17 @@ app.get("/api/models/check", async (_req: Request, res: Response) => {
       ttsDetail = ttsErr instanceof Error ? ttsErr.message : "TTS মডেল ব্যর্থ।";
     }
 
+    const isVercel = Boolean(process.env.VERCEL);
+
     res.json({
-      ok: true,
+      ok: brainStatus !== "error",
       brainModel: { id: brainId, status: brainStatus, detail: brainDetail },
       liveVoiceModel: {
-        id: "vercel-rest-voice",
+        id: isVercel ? "vercel-rest-voice" : "gemini-2.5-flash-native-audio-preview-09-2025",
         status: "ready",
-        detail: "Vercel REST ভয়েস ও চ্যাট প্রস্তুত (Live WebSocket কলের জন্য Cloud Run প্রয়োজন)।",
+        detail: isVercel
+          ? "Vercel REST ভয়েস ও চ্যাট প্রস্তুত (Live WebSocket কলের জন্য Node.js server.js হোস্ট করুন)।"
+          : "Node.js REST + Live WebSocket ভয়েস স্ট্রিমিং প্রস্তুত।",
       },
       naturalTtsModel: {
         id: "gemini-2.5-flash-preview-tts",
@@ -249,7 +247,7 @@ app.get("/api/models/check", async (_req: Request, res: Response) => {
   }
 });
 
-app.get("/api/weather", async (req: Request, res: Response) => {
+app.get("/api/weather", async (req, res) => {
   try {
     let lat = req.query.lat ? Number(req.query.lat) : NaN;
     let lon = req.query.lon ? Number(req.query.lon) : NaN;
@@ -261,12 +259,7 @@ app.get("/api/weather", async (req: Request, res: Response) => {
           headers: { "User-Agent": "humu-ai-assistant/1.0" },
         });
         if (ipRes.ok) {
-          const ipData = (await ipRes.json()) as {
-            latitude?: number;
-            longitude?: number;
-            city?: string;
-            country_name?: string;
-          };
+          const ipData = await ipRes.json();
           if (typeof ipData.latitude === "number" && typeof ipData.longitude === "number") {
             lat = ipData.latitude;
             lon = ipData.longitude;
@@ -294,16 +287,7 @@ app.get("/api/weather", async (req: Request, res: Response) => {
           { headers: { "User-Agent": "humu-ai-assistant/1.0" } }
         );
         if (geoRes.ok) {
-          const geo = (await geoRes.json()) as {
-            address?: {
-              city?: string;
-              town?: string;
-              village?: string;
-              state_district?: string;
-              state?: string;
-              country?: string;
-            };
-          };
+          const geo = await geoRes.json();
           const city =
             geo.address?.city ||
             geo.address?.town ||
@@ -324,19 +308,7 @@ app.get("/api/weather", async (req: Request, res: Response) => {
       throw new Error(`Weather upstream error (${weatherRes.status})`);
     }
 
-    const data = (await weatherRes.json()) as {
-      timezone?: string;
-      current?: {
-        temperature_2m: number;
-        relative_humidity_2m: number;
-        apparent_temperature: number;
-        weather_code: number;
-        wind_speed_10m: number;
-        is_day: number;
-        time: string;
-      };
-    };
-
+    const data = await weatherRes.json();
     if (!data.current) {
       throw new Error("Weather provider returned incomplete data.");
     }
@@ -363,7 +335,7 @@ app.get("/api/weather", async (req: Request, res: Response) => {
   }
 });
 
-app.get("/api/weather/search", async (req: Request, res: Response) => {
+app.get("/api/weather/search", async (req, res) => {
   try {
     const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
     if (q.length < 2) {
@@ -374,16 +346,7 @@ app.get("/api/weather/search", async (req: Request, res: Response) => {
     if (!geoRes.ok) {
       throw new Error("Geocoding search failed");
     }
-    const data = (await geoRes.json()) as {
-      results?: Array<{
-        id: number;
-        name: string;
-        latitude: number;
-        longitude: number;
-        country?: string;
-        admin1?: string;
-      }>;
-    };
+    const data = await geoRes.json();
     res.json({
       results: (data.results || []).map((r) => ({
         id: r.id,
@@ -399,7 +362,7 @@ app.get("/api/weather/search", async (req: Request, res: Response) => {
   }
 });
 
-app.post("/api/chat", async (req: Request, res: Response) => {
+app.post("/api/chat", async (req, res) => {
   try {
     const {
       message,
@@ -414,20 +377,7 @@ app.post("/api/chat", async (req: Request, res: Response) => {
       brainModel,
       useSearch,
       voiceMode,
-    } = req.body as {
-      message?: string;
-      imageBase64?: string;
-      imageMimeType?: string;
-      history?: Array<{ role: "user" | "assistant"; text: string }>;
-      userName?: string;
-      personalMemory?: string;
-      language?: "auto" | "en" | "bn";
-      personality?: string;
-      aiResponseDepth?: "fast" | "balanced" | "deep";
-      brainModel?: "auto" | "lite";
-      useSearch?: boolean;
-      voiceMode?: boolean;
-    };
+    } = req.body || {};
 
     if (!message && !imageBase64) {
       return res.status(400).json({ error: "Please provide a message or image." });
@@ -461,10 +411,7 @@ app.post("/api/chat", async (req: Request, res: Response) => {
       userName || "the user"
     }. ${CREATOR_IDENTITY_INSTRUCTION} ${personalityRule} ${memoryRule} ${humanVoiceInstruction} ${langInstruction}`;
 
-    const contents: Array<{
-      role: "user" | "model";
-      parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }>;
-    }> = [];
+    const contents = [];
 
     if (Array.isArray(history)) {
       for (const item of history.slice(-10)) {
@@ -477,7 +424,7 @@ app.post("/api/chat", async (req: Request, res: Response) => {
       }
     }
 
-    const currentParts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> = [];
+    const currentParts = [];
     if (imageBase64) {
       const cleanBase64 = imageBase64.includes(",") ? imageBase64.split(",")[1] : imageBase64;
       currentParts.push({
@@ -492,12 +439,11 @@ app.post("/api/chat", async (req: Request, res: Response) => {
     });
     contents.push({ role: "user", parts: currentParts });
 
-    const config: Record<string, unknown> = {
+    const config = {
       systemInstruction,
-      thinkingConfig: {
-        thinkingLevel:
-          aiResponseDepth === "deep" ? ThinkingLevel.MEDIUM : ThinkingLevel.LOW,
-      },
+      ...(brainModel !== "lite" && aiResponseDepth !== "deep"
+        ? { thinkingConfig: { thinkingBudget: 0 } }
+        : {}),
     };
     if (useSearch) {
       config.tools = [{ googleSearch: {} }];
@@ -506,15 +452,14 @@ app.post("/api/chat", async (req: Request, res: Response) => {
     const response = await generateWithQuotaFallback(ai, {
       contents,
       config,
-      primaryModel:
-        brainModel === "lite" ? "gemini-2.5-flash-lite" : "gemini-2.5-flash",
+      primaryModel: brainModel === "lite" ? "gemini-2.5-flash-lite" : "gemini-2.5-flash",
     });
 
     const groundingChunks =
       response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
     const sources = groundingChunks
-      .map((chunk: { web?: { uri?: string; title?: string } }) => chunk.web)
-      .filter((w): w is { uri: string; title?: string } => Boolean(w?.uri))
+      .map((chunk) => chunk.web)
+      .filter((w) => Boolean(w?.uri))
       .map((w) => ({ uri: w.uri, title: w.title || w.uri }));
 
     res.json({
@@ -527,7 +472,7 @@ app.post("/api/chat", async (req: Request, res: Response) => {
   }
 });
 
-app.post("/api/jarvis", async (req: Request, res: Response) => {
+app.post("/api/jarvis", async (req, res) => {
   try {
     const {
       command,
@@ -539,17 +484,7 @@ app.post("/api/jarvis", async (req: Request, res: Response) => {
       weatherSummary,
       ownerFacebookUrl,
       contacts,
-    } = req.body as {
-      command?: string;
-      userName?: string;
-      personalMemory?: string;
-      personality?: string;
-      brainModel?: "auto" | "lite";
-      notificationPermissionGranted?: boolean;
-      weatherSummary?: string;
-      ownerFacebookUrl?: string;
-      contacts?: Array<{ name: string; phone: string }>;
-    };
+    } = req.body || {};
 
     if (!command?.trim()) {
       return res.status(400).json({ error: "Voice command cannot be empty." });
@@ -562,8 +497,7 @@ app.post("/api/jarvis", async (req: Request, res: Response) => {
     ].join(", ");
 
     const intentResponse = await generateWithQuotaFallback(ai, {
-      primaryModel:
-        brainModel === "lite" ? "gemini-2.5-flash-lite" : "gemini-2.5-flash",
+      primaryModel: brainModel === "lite" ? "gemini-2.5-flash-lite" : "gemini-2.5-flash",
       contents: `User (${userName || "User"}) said: "${command}"
 Personal Memory: ${personalMemory?.trim() || "none"}
 Weather: ${weatherSummary || "unknown"}
@@ -571,7 +505,7 @@ Owner Facebook Profile: ${ownerFacebookUrl || "not saved (search Rakib Mahmud)"}
 Saved contacts: ${contactContext}
 Notification read permission granted: ${Boolean(notificationPermissionGranted)}`,
       config: {
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        ...(brainModel !== "lite" ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
         systemInstruction: `You are Humaira (Humu), a natural, warm, human-sounding female personal assistant speaking in natural Bengali and English.
 ${CREATOR_IDENTITY_INSTRUCTION}
 ${getPersonalityRule(personality)}
@@ -608,28 +542,14 @@ Reply naturally in the user's language in spokenReply.`,
       },
     });
 
-    const parsed = JSON.parse((intentResponse.text || "{}").trim()) as {
-      intent: string;
-      detectedLanguage: string;
-      targetApp?: string;
-      contactName?: string;
-      phoneNumber?: string;
-      smsBody?: string;
-      deviceAction?: string;
-      actionValue?: string;
-      searchQuery?: string;
-      requiresConfirmation: boolean;
-      confirmationPrompt?: string;
-      spokenReply: string;
-    };
-
-    let sources: Array<{ uri: string; title: string }> = [];
+    const parsed = JSON.parse((intentResponse.text || "{}").trim());
+    let sources = [];
 
     if (parsed.intent === "internet_search") {
       const searchRes = await generateWithQuotaFallback(ai, {
         contents: parsed.searchQuery || command,
         config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          thinkingConfig: { thinkingBudget: 0 },
           systemInstruction:
             parsed.detectedLanguage === "bn"
               ? "Give a crisp, human-like 2-3 sentence spoken answer in Bengali from live web search results. No markdown."
@@ -640,8 +560,8 @@ Reply naturally in the user's language in spokenReply.`,
       parsed.spokenReply = searchRes.text || parsed.spokenReply;
       const chunks = searchRes.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
       sources = chunks
-        .map((c: { web?: { uri?: string; title?: string } }) => c.web)
-        .filter((w): w is { uri: string; title?: string } => Boolean(w?.uri))
+        .map((c) => c.web)
+        .filter((w) => Boolean(w?.uri))
         .map((w) => ({ uri: w.uri, title: w.title || w.uri }));
     }
 
@@ -652,14 +572,9 @@ Reply naturally in the user's language in spokenReply.`,
   }
 });
 
-app.post("/api/checkin", async (req: Request, res: Response) => {
+app.post("/api/checkin", async (req, res) => {
   try {
-    const { userName, language, localTime, weatherSummary } = req.body as {
-      userName?: string;
-      language?: "auto" | "en" | "bn";
-      localTime?: string;
-      weatherSummary?: string;
-    };
+    const { userName, language, localTime, weatherSummary } = req.body || {};
     const ai = getAiClient();
     const useBn = language !== "en";
     const response = await generateWithQuotaFallback(ai, {
@@ -667,7 +582,7 @@ app.post("/api/checkin", async (req: Request, res: Response) => {
         localTime || new Date().toLocaleTimeString()
       }. Weather: ${weatherSummary || "clear"}.`,
       config: {
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        thinkingConfig: { thinkingBudget: 0 },
         systemInstruction: useBn
           ? `You are Humaira (Humu), checking in softly on your close friend/boss. ${HUMAN_FEMALE_DELIVERY_RULE} Write ONE affectionate spoken sentence in everyday Bengali. No markdown.`
           : `You are Humaira (Humu), checking in softly on your user. ${HUMAN_FEMALE_DELIVERY_RULE} Write ONE warm spoken sentence in English. No markdown.`,
@@ -687,9 +602,9 @@ app.post("/api/checkin", async (req: Request, res: Response) => {
   }
 });
 
-app.post("/api/search", async (req: Request, res: Response) => {
+app.post("/api/search", async (req, res) => {
   try {
-    const { query, language } = req.body as { query?: string; language?: string };
+    const { query, language } = req.body || {};
     if (!query?.trim()) {
       return res.status(400).json({ error: "Please enter a search query." });
     }
@@ -706,8 +621,8 @@ app.post("/api/search", async (req: Request, res: Response) => {
 
     const chunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
     const sources = chunks
-      .map((c: { web?: { uri?: string; title?: string } }) => c.web)
-      .filter((w): w is { uri: string; title?: string } => Boolean(w?.uri))
+      .map((c) => c.web)
+      .filter((w) => Boolean(w?.uri))
       .map((w) => ({ uri: w.uri, title: w.title || w.uri }));
 
     res.json({
@@ -720,13 +635,9 @@ app.post("/api/search", async (req: Request, res: Response) => {
   }
 });
 
-app.post("/api/translate", async (req: Request, res: Response) => {
+app.post("/api/translate", async (req, res) => {
   try {
-    const { text, sourceLang, targetLang } = req.body as {
-      text?: string;
-      sourceLang?: string;
-      targetLang?: string;
-    };
+    const { text, sourceLang, targetLang } = req.body || {};
     if (!text?.trim()) {
       return res.status(400).json({ error: "Enter text to translate." });
     }
@@ -757,14 +668,9 @@ app.post("/api/translate", async (req: Request, res: Response) => {
   }
 });
 
-app.post("/api/forge", async (req: Request, res: Response) => {
+app.post("/api/forge", async (req, res) => {
   try {
-    const { mode, prompt, tone, language } = req.body as {
-      mode?: string;
-      prompt?: string;
-      tone?: string;
-      language?: string;
-    };
+    const { mode, prompt, tone, language } = req.body || {};
     if (!prompt?.trim()) {
       return res.status(400).json({ error: "Describe what you want AI Forge to create." });
     }
@@ -785,21 +691,17 @@ app.post("/api/forge", async (req: Request, res: Response) => {
   }
 });
 
-app.post("/api/tts", async (req: Request, res: Response) => {
+app.post("/api/tts", async (req, res) => {
   try {
-    const { text, lang, voiceName } = req.body as {
-      text?: string;
-      lang?: "bn" | "en";
-      voiceName?: string;
-    };
+    const { text, lang, voiceName } = req.body || {};
     if (!text?.trim()) {
       return res.status(400).json({ error: "Text is required for speech." });
     }
     const ttsAi = getTtsAiClient();
     const selectedVoice = resolveFemaleVoice(voiceName);
 
-    const buildPayload = (model: string) => ({
-      model,
+    const buildPayload = (voice) => ({
+      model: "gemini-2.5-flash-preview-tts",
       contents: [
         {
           role: "user",
@@ -817,7 +719,7 @@ app.post("/api/tts", async (req: Request, res: Response) => {
         responseModalities: ["AUDIO"],
         speechConfig: {
           voiceConfig: {
-            prebuiltVoiceConfig: { voiceName: selectedVoice },
+            prebuiltVoiceConfig: { voiceName: voice },
           },
         },
       },
@@ -825,13 +727,12 @@ app.post("/api/tts", async (req: Request, res: Response) => {
 
     let response;
     try {
-      response = await ttsAi.models.generateContent(buildPayload("gemini-2.5-flash-preview-tts"));
+      response = await ttsAi.models.generateContent(buildPayload(selectedVoice));
     } catch {
-      response = await ttsAi.models.generateContent(buildPayload("gemini-2.5-flash-lite-preview-tts"));
+      response = await ttsAi.models.generateContent(buildPayload("Aoede"));
     }
 
-    const base64Audio =
-      response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+    const base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
     if (!base64Audio) {
       return res.status(502).json({ error: "Audio generation returned empty data." });
     }
@@ -843,19 +744,13 @@ app.post("/api/tts", async (req: Request, res: Response) => {
   }
 });
 
-app.post("/api/transcribe", async (req: Request, res: Response) => {
+app.post("/api/transcribe", async (req, res) => {
   try {
-    const { audioBase64, mimeType, langHint } = req.body as {
-      audioBase64?: string;
-      mimeType?: string;
-      langHint?: string;
-    };
+    const { audioBase64, mimeType, langHint } = req.body || {};
     if (!audioBase64) {
       return res.status(400).json({ error: "Audio data is required." });
     }
-    const cleanBase64 = audioBase64.includes(",")
-      ? audioBase64.split(",")[1]
-      : audioBase64;
+    const cleanBase64 = audioBase64.includes(",") ? audioBase64.split(",")[1] : audioBase64;
     const ai = getAiClient();
     const response = await ai.models.generateContent({
       model: "gemini-2.5-flash",

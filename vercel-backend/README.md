@@ -1,20 +1,24 @@
-# HUMU AI — Vercel API Backend
+# HUMU AI — Pure Node.js API Backend (`api/index.js` + `server.js`)
 
-এই ফোল্ডারটি সরাসরি **Vercel**-এ ডিপ্লয় করার জন্য প্রস্তুত করা হয়েছে।
+এই প্যাকেজটি সম্পূর্ণ **Plain Node.js (`.js`)** ফরম্যাটে তৈরি—কোনো TypeScript বা বিল্ড স্টেপ লাগবে না। আপনি এটি **Vercel** অথবা যেকোনো **Node.js সার্ভারে (Render / Railway / VPS / Local)** সরাসরি রান করতে পারবেন।
 
-## Vercel-এ ডিপ্লয় করার ধাপ (১ মিনিট):
-1. এই ZIP ফাইলটি Extract/Unzip করুন অথবা ফোল্ডারটি একটি GitHub রিপোজিটরিতে আপলোড করুন।
-2. [vercel.com](https://vercel.com)-এ গিয়ে **Add New Project** -> ফোল্ডার/রিপো সিলেক্ট করুন।
-3. **Environment Variables** সেকশনে গিয়ে নিচের ভ্যারিয়েবলটি যোগ করুন:
+---
+
+## অপশন ১: Vercel-এ রান করা (`api/index.js`)
+1. ZIP ফাইলটি Extract করে GitHub-এ আপলোড করুন বা Vercel CLI ব্যবহার করুন।
+2. [vercel.com](https://vercel.com)-এ **Add New Project** দিয়ে ফোল্ডার/রিপো সিলেক্ট করুন।
+3. **Environment Variables**-এ যোগ করুন:
    - **Name**: `GEMINI_API_KEY`
-   - **Value**: আপনার Google AI Studio Gemini API Key (`https://aistudio.google.com/api-keys`)
-4. **Deploy** বাটনে চাপ দিন।
-5. ডিপ্লয় হয়ে গেলে পাওয়া URL (যেমন: `https://humu-ai-api.vercel.app`) কপি করে আপনার ফোনের HUMU AI অ্যাপের:
-   **Settings > Hosted backup server (APK)** অপশনে বসিয়ে **Save & test server** চাপুন।
+   - **Value**: আপনার Gemini API Key (`https://aistudio.google.com/api-keys`)
+4. **Deploy** চাপুন। পাওয়া URL-টি HUMU AI অ্যাপের **Settings > Hosted backup server (APK)**-এ বসান।
 
-## কোন কোন ফিচার চলবে:
-- Chat with AI, Camera Vision, AI Search, Translator, AI Forge, Smart Notes AI, Daily Briefing
-- Natural Female Voice TTS (`/api/tts`) ও Voice Transcription (`/api/transcribe`)
-- Jarvis Voice Command (`/api/jarvis`) এবং Live Weather (`/api/weather`)
+---
 
-*(নোট: Vercel Serverless-এ দীর্ঘসময়ের WebSocket সাপোর্ট না থাকায় রিয়েল-টাইম Live Call `/api/live` ছাড়া বাকি সব API ফিচার পূর্ণাঙ্গভাবে চলবে।)*
+## অপশন ২: সাধারণ Node.js সার্ভারে রান করা (`server.js`)
+Render, Railway, VPS বা পিসিতে চালাতে:
+```bash
+npm install
+# .env ফাইলে GEMINI_API_KEY=your_key লিখুন অথবা হোস্টিং প্যানেলের Env Vars-এ দিন
+npm start
+```
+এটি `server.js` দিয়ে সব REST API (`/api/chat`, `/api/jarvis`, `/api/tts`, `/api/weather`, ইত্যাদি) এবং রিয়েল-টাইম WebSocket Live Call (`/api/live`) একসাথে চালু করবে।

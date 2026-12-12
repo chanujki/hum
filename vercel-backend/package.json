@@ -1,18 +1,16 @@
 {
-  "name": "humu-ai-vercel-api",
+  "name": "humu-ai-nodejs-api",
   "version": "1.2.0",
   "private": true,
   "type": "module",
+  "main": "server.js",
   "scripts": {
-    "build": "tsc --noEmit"
+    "start": "node server.js"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
-    "express": "^4.21.2"
-  },
-  "devDependencies": {
-    "@types/express": "^4.17.21",
-    "@types/node": "^22.14.0",
-    "typescript": "^5.7.2"
+    "dotenv": "^17.2.3",
+    "express": "^4.21.2",
+    "ws": "^8.18.0"
   }
 }
