@@ -2,8 +2,13 @@ import "dotenv/config";
 import express from "express";
 import { GoogleGenAI, Type } from "@google/genai";
 
+function readCleanApiKey() {
+  const raw = process.env.GEMINI_API_KEY || "";
+  return raw.trim().replace(/^["']|["']$/g, "").trim();
+}
+
 export function getAiClient() {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = readCleanApiKey();
   if (!apiKey) {
     throw new Error("GEMINI_API_KEY is not configured in Environment Variables.");
   }
@@ -11,7 +16,7 @@ export function getAiClient() {
 }
 
 export function getTtsAiClient() {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = readCleanApiKey();
   if (!apiKey) {
     throw new Error("GEMINI_API_KEY is not configured in Environment Variables.");
   }
@@ -82,8 +87,20 @@ export function extractGeminiError(err) {
       message: "GEMINI_API_KEY is missing. Set it in your server Environment Variables or .env file.",
     };
   }
-  if (msg.includes("403") || msg.includes("PERMISSION_DENIED") || msg.includes("API_KEY_INVALID")) {
-    return { status: 403, message: "Invalid or unauthorized Gemini API key." };
+  if (
+    msg.includes("401") ||
+    msg.includes("UNAUTHENTICATED") ||
+    msg.includes("API key not valid") ||
+    msg.includes("ACCESS_TOKEN_TYPE_UNSUPPORTED") ||
+    msg.includes("403") ||
+    msg.includes("PERMISSION_DENIED") ||
+    msg.includes("API_KEY_INVALID")
+  ) {
+    return {
+      status: 401,
+      message:
+        "এই সার্ভারের GEMINI_API_KEY সঠিক নয় (401)। Vercel Environment Variables-এ Google AI Studio থেকে নেওয়া আসল AIza... Key কোটেশন ছাড়া বসিয়ে Redeploy করুন।",
+    };
   }
   if (msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED")) {
     return { status: 429, message: "API quota exceeded. Please try again shortly." };
@@ -200,7 +217,7 @@ app.get("/api/models/check", async (_req, res) => {
           brainDetail = backupErr instanceof Error ? backupErr.message : "ব্যাকআপ মডেল ব্যর্থ হয়েছে।";
         }
       } else {
-        brainDetail = primaryErr instanceof Error ? primaryErr.message : "সংযোগ ত্রুটি।";
+        brainDetail = extractGeminiError(primaryErr).message;
       }
     }
 
@@ -220,12 +237,12 @@ app.get("/api/models/check", async (_req, res) => {
       ttsStatus = "ready";
       ttsDetail = "ন্যাচারাল মেয়ের কণ্ঠ (Sulafat / Flash TTS) সম্পূর্ণ প্রস্তুত।";
     } catch (ttsErr) {
-      ttsDetail = ttsErr instanceof Error ? ttsErr.message : "TTS মডেল ব্যর্থ।";
+      ttsDetail = extractGeminiError(ttsErr).message;
     }
 
     const isVercel = Boolean(process.env.VERCEL);
 
-    res.json({
+    res.status(brainStatus === "error" ? 502 : 200).json({
       ok: brainStatus !== "error",
       brainModel: { id: brainId, status: brainStatus, detail: brainDetail },
       liveVoiceModel: {

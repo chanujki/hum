@@ -96,17 +96,39 @@ export function ApiConnectionModal({
       if (overrideUrl === "") {
         setConfiguredBackendUrl("");
       }
-      await checkBackendHealth(normalized ? normalized : undefined);
+      const targetUrl = normalized ? normalized : undefined;
+      await checkBackendHealth(targetUrl);
       setConfiguredBackendUrl(normalized);
       setSettings((prev) => ({ ...prev, backendServerUrl: normalized }));
       setUrlDraft(normalized);
 
       let modelDiag: ModelDiagnostic | null = null;
       try {
-        modelDiag = await checkAvailableModels();
+        modelDiag = await checkAvailableModels(targetUrl);
         setModelsReport(modelDiag);
-      } catch {
-        // Health passed even if full model probe timed out
+      } catch (probeErr) {
+        const probeMsg = probeErr instanceof Error ? probeErr.message : "";
+        if (probeMsg) {
+          throw new Error(probeMsg);
+        }
+      }
+
+      if (modelDiag && modelDiag.brainModel?.status === "error") {
+        const detail = modelDiag.brainModel.detail || "";
+        const isInvalidKey =
+          detail.includes("401") ||
+          detail.includes("UNAUTHENTICATED") ||
+          detail.includes("API key not valid") ||
+          detail.includes("ACCESS_TOKEN_TYPE_UNSUPPORTED") ||
+          detail.includes("API_KEY_INVALID");
+
+        const humanError = isInvalidKey
+          ? "সার্ভার অনলাইন আছে, কিন্তু ওই সার্ভারের GEMINI_API_KEY কাজ করছে না (401 Invalid Key)। Vercel > Settings > Environment Variables-এ কোটেশন (\") ছাড়া আসল Google AI Studio Key (AIza...) দিয়ে Redeploy করুন।"
+          : `সার্ভার চালু আছে, তবে AI মডেল কাজ করছে না: ${detail}`;
+
+        onStatusChange("offline", humanError);
+        setFeedback({ ok: false, text: humanError });
+        return;
       }
 
       onStatusChange("connected", null);
@@ -117,10 +139,18 @@ export function ApiConnectionModal({
           : "API Connection Active! বিল্ট-ইন সার্ভার সফলভাবে সক্রিয় হয়েছে।",
       });
     } catch (err) {
-      const msg =
+      const rawMsg =
         err instanceof Error
           ? err.message
           : "সার্ভারের সাথে সংযোগ স্থাপন করা যায়নি।";
+      const isInvalidKey =
+        rawMsg.includes("401") ||
+        rawMsg.includes("UNAUTHENTICATED") ||
+        rawMsg.includes("API key not valid") ||
+        rawMsg.includes("ACCESS_TOKEN_TYPE_UNSUPPORTED");
+      const msg = isInvalidKey
+        ? "সার্ভার অনলাইন আছে, কিন্তু সার্ভারের GEMINI_API_KEY সঠিক নয় (401 Invalid Key)। Vercel Environment Variables থেকে কোটেশন ছাড়া আসল Key দিয়ে Redeploy করুন।"
+        : rawMsg;
       onStatusChange("offline", msg);
       setModelsReport(null);
       setFeedback({ ok: false, text: msg });

@@ -284,14 +284,30 @@ export function SettingsScreen({
     setTestingServer(true);
     setServerCheckResult(null);
     try {
-      await checkBackendHealth(normalized);
+      await checkBackendHealth(normalized ? normalized : undefined);
+      if (normalized) {
+        const diag = await checkAvailableModels(normalized);
+        if (diag.brainModel?.status === "error") {
+          const detail = diag.brainModel.detail || "";
+          const is401 =
+            detail.includes("401") ||
+            detail.includes("UNAUTHENTICATED") ||
+            detail.includes("API key not valid") ||
+            detail.includes("ACCESS_TOKEN_TYPE_UNSUPPORTED");
+          throw new Error(
+            is401
+              ? "সার্ভার চালু আছে, তবে সার্ভারের GEMINI_API_KEY কাজ করছে না (401 Invalid Key)। Vercel Environment Variables থেকে আসল AIza... Key কোটেশন ছাড়া বসিয়ে Redeploy করুন।"
+              : detail || "মডেল প্রস্তুত নয়।"
+          );
+        }
+      }
       setConfiguredBackendUrl(normalized);
       setSettings((prev) => ({ ...prev, backendServerUrl: normalized }));
       setServerDraftUrl(normalized);
       setServerCheckResult({
         ok: true,
         text: normalized
-          ? `সার্ভার সংযোগ সফল হয়েছে! (${normalized}) — চ্যাট ও লাইভ ভয়েস চলবে।`
+          ? `সার্ভার সংযোগ সফল হয়েছে! (${normalized}) — চ্যাট ও ভয়েস চলবে।`
           : "বিল্ট-ইন সার্ভার সম্পূর্ণ সক্রিয় আছে — আলাদা কী বা URL ছাড়াই সব ফিচার চলবে!",
       });
     } catch (err) {
@@ -299,7 +315,7 @@ export function SettingsScreen({
         ok: false,
         text:
           err instanceof Error
-            ? `সার্ভারের সাথে সংযোগ পাওয়া যায়নি: ${err.message}`
+            ? `সার্ভার সমস্যা: ${err.message}`
             : "সার্ভারের সাথে সংযোগ পাওয়া যায়নি। ইন্টারনেট বা সার্ভার URL পরীক্ষা করুন।",
       });
     } finally {

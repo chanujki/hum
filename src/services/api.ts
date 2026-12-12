@@ -21,6 +21,18 @@ export function getActiveBackendBaseUrl(): string {
   return "";
 }
 
+export function isVercelBackendHost(urlOverride?: string): boolean {
+  const target =
+    urlOverride !== undefined ? normalizeBackendUrl(urlOverride) : getActiveBackendBaseUrl();
+  if (!target) return false;
+  try {
+    const hostname = new URL(target).hostname.toLowerCase();
+    return hostname === "vercel.app" || hostname.endsWith(".vercel.app");
+  } catch {
+    return false;
+  }
+}
+
 export function normalizeBackendUrl(raw?: string): string {
   let trimmed = (raw || "").trim();
   if (!trimmed) return "";
@@ -147,16 +159,18 @@ export async function checkBackendHealth(customUrl?: string): Promise<{
   return data;
 }
 
-export async function checkAvailableModels(): Promise<{
+export async function checkAvailableModels(customUrl?: string): Promise<{
   ok: boolean;
   brainModel: { id: string; status: "ready" | "fallback" | "error"; detail: string };
   liveVoiceModel: { id: string; status: "ready" | "error"; detail: string };
   naturalTtsModel: { id: string; status: "ready" | "error"; detail: string };
 }> {
+  const override = customUrl !== undefined ? normalizeBackendUrl(customUrl) : undefined;
   return fetchJsonSafe(
     "/api/models/check",
     { method: "GET" },
-    "মডেল পরীক্ষা করা যায়নি।"
+    "মডেল পরীক্ষা করা যায়নি।",
+    override
   );
 }
 

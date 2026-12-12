@@ -41,8 +41,10 @@ import { useLiveVoiceSession } from "./hooks/useLiveVoiceSession";
 import { useLocalStorage } from "./hooks/useLocalStorage";
 import { useSpeechAssistant } from "./hooks/useSpeechAssistant";
 import {
+  checkAvailableModels,
   checkBackendHealth,
   fetchProactiveCheckIn,
+  isVercelBackendHost,
   sendChatMessage,
   sendJarvisCommand,
   setConfiguredBackendUrl,
@@ -166,21 +168,39 @@ export default function App() {
     setConfiguredBackendUrl(settings.backendServerUrl);
     let cancelled = false;
     setApiStatus("checking");
-    checkBackendHealth(settings.backendServerUrl || undefined)
-      .then(() => {
+    const target = settings.backendServerUrl || undefined;
+    (async () => {
+      try {
+        await checkBackendHealth(target);
+        if (target) {
+          const diag = await checkAvailableModels(target);
+          if (diag.brainModel?.status === "error") {
+            const detail = diag.brainModel.detail || "";
+            const is401 =
+              detail.includes("401") ||
+              detail.includes("UNAUTHENTICATED") ||
+              detail.includes("API key not valid") ||
+              detail.includes("ACCESS_TOKEN_TYPE_UNSUPPORTED");
+            throw new Error(
+              is401
+                ? "হোস্ট করা সার্ভারের GEMINI_API_KEY কাজ করছে না (401 Invalid Key)। Vercel Environment Variables থেকে সঠিক AIza... Key দিয়ে Redeploy করুন।"
+                : detail || "সার্ভার মডেল প্রস্তুত নয়।"
+            );
+          }
+        }
         if (!cancelled) {
           setApiStatus("connected");
           setApiLastError(null);
         }
-      })
-      .catch((err) => {
+      } catch (err) {
         if (!cancelled) {
           setApiStatus("offline");
           setApiLastError(
             err instanceof Error ? err.message : "সার্ভারের সাথে সংযোগ পাওয়া যায়নি।"
           );
         }
-      });
+      }
+    })();
     return () => {
       cancelled = true;
     };
@@ -790,9 +810,29 @@ export default function App() {
       speech.stopListening();
       speech.stopSpeaking();
       userStoppedRef.current = false;
+
+      if (apiStatus === "offline" && settings.backendServerUrl) {
+        setApiHubOpen(true);
+        return;
+      }
+
+      if (isVercelBackendHost()) {
+        setScreen("voice");
+        window.setTimeout(() => {
+          if (initialText?.trim()) {
+            handleVoiceQueryRef.current(initialText.trim());
+          } else {
+            speech.startListening((transcript) => handleVoiceQueryRef.current(transcript), {
+              langOverride: settings.speechLang || "bn-BD",
+            });
+          }
+        }, 100);
+        return;
+      }
+
       liveVoice.startLiveSession({ initialText });
     },
-    [liveVoice, speech]
+    [apiStatus, liveVoice, settings.backendServerUrl, settings.speechLang, speech]
   );
 
   const toggleHomeListening = useCallback(() => {
